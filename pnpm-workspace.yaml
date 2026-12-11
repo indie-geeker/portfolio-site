@@ -1,0 +1,7 @@
+allowBuilds:
+  # 使用预编译平台包，保留原先禁用源码构建脚本的行为。
+  '@parcel/watcher': false
+  argon2: true
+  better-sqlite3: true
+  esbuild: true
+  sharp: true

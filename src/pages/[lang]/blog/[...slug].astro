@@ -1,0 +1,373 @@
+---
+export const prerender = false;
+
+import { render } from "astro:content";
+import StudioLayout from "../../../layouts/StudioLayout.astro";
+import NewsletterBox from "../../../components/interactive/NewsletterBox";
+import { fromUrlLocale, localePath, pickText } from "../../../lib/i18n";
+import { getSiteSettings } from "../../../lib/server/settings";
+import { legacyPosts } from "../../../lib/server/legacy-blog";
+import { publishedBySlug } from "../../../lib/server/articles";
+import { renderMarkdown } from "../../../lib/server/markdown";
+import { getVisibleBlogPosts } from "../../../data/content-queries";
+import { formatIsoDate } from "../../../data/site-utils";
+
+const locale = fromUrlLocale(Astro.params.lang);
+if (!locale) {
+  return new Response("Not Found", {
+    status: 404,
+    headers: { "Content-Type": "text/plain; charset=utf-8", "X-Astro-Reroute": "no" },
+  });
+}
+
+const isZh = locale === "zh-CN";
+const settings = Astro.locals.siteSettings ?? getSiteSettings();
+const slug = Astro.params.slug || "";
+
+const stored = publishedBySlug(slug);
+const legacy = (await legacyPosts()).find((p) => p.id === slug);
+
+if (!stored && !legacy) {
+  Astro.response.status = 404;
+  Astro.response.headers.set("X-Astro-Reroute", "no");
+}
+if (stored && legacy) throw new Error("Article source conflict");
+
+const entry = stored
+  ? {
+      data: {
+        ...stored.revision.data,
+        publishDate: new Date(stored.revision.data.publishDate),
+      },
+      updatedAt: stored.revision.created_at.slice(0, 10),
+      cover: stored.revision.data.cover ? `/media/${stored.revision.data.cover}` : null,
+      language: stored.revision.data.language || "zh-CN",
+    }
+  : legacy
+    ? {
+        data: legacy.data,
+        updatedAt: legacy.data.publishDate.toISOString().slice(0, 10),
+        cover: null as string | null,
+        language: "zh-CN" as const,
+      }
+    : null;
+
+const legacyRendered = legacy ? await render(legacy) : null;
+const LegacyContent = legacyRendered?.Content;
+const storedRendered = stored
+  ? await renderMarkdown(stored.revision.data, stored.article.id)
+  : null;
+
+const title = entry
+  ? pickText(locale, entry.data.title, entry.data.title_en)
+  : isZh
+    ? "文章不存在"
+    : "Article not found";
+const description = entry
+  ? pickText(locale, entry.data.description, entry.data.description_en) ||
+    (isZh ? "技术与独立产品构建笔记。" : "Engineering and indie product build note.")
+  : isZh
+    ? "该文章未发布或已下线。"
+    : "This article is not published or was removed.";
+
+const allPosts = entry ? await getVisibleBlogPosts() : [];
+const relatedPosts = entry
+  ? allPosts.filter((p) => p.slug !== slug).slice(0, 3)
+  : [];
+
+const siteOrigin = Astro.site ?? new URL(Astro.url.origin);
+const articleUrl = new URL(
+  localePath(locale, `/blog/${slug.split("/").map(encodeURIComponent).join("/")}`),
+  siteOrigin,
+).href;
+const publishIso = entry ? formatIsoDate(entry.data.publishDate) : "";
+
+const jsonLd = entry
+  ? [
+      {
+        "@context": "https://schema.org",
+        "@type": "BlogPosting",
+        headline: title,
+        description,
+        datePublished: publishIso,
+        dateModified: entry.updatedAt,
+        inLanguage: entry.language,
+        mainEntityOfPage: articleUrl,
+        url: articleUrl,
+        author: {
+          "@type": "Person",
+          name: settings.profile.brandEn,
+          url: new URL(localePath(locale, "/"), siteOrigin).href,
+        },
+        keywords: (entry.data.tags ?? []).join(", "),
+        ...(entry.cover ? { image: new URL(entry.cover, siteOrigin).href } : {}),
+      },
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          {
+            "@type": "ListItem",
+            position: 1,
+            name: isZh ? "首页" : "Home",
+            item: new URL(localePath(locale, "/"), siteOrigin).href,
+          },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: isZh ? "文章" : "Writing",
+            item: new URL(localePath(locale, "/blog"), siteOrigin).href,
+          },
+          {
+            "@type": "ListItem",
+            position: 3,
+            name: title,
+            item: articleUrl,
+          },
+        ],
+      },
+    ]
+  : undefined;
+
+const brandName = isZh ? settings.profile.brandZh : settings.profile.brandEn;
+---
+
+<StudioLayout
+  title={title}
+  description={description}
+  locale={locale}
+  settings={settings}
+  ogType={entry ? "article" : "website"}
+  ogImage={entry?.cover || undefined}
+  publishedTime={entry ? publishIso : undefined}
+  modifiedTime={entry ? entry.updatedAt : undefined}
+  noindex={!entry}
+  showNewsletter={!entry}
+  jsonLd={jsonLd}
+>
+  {entry ? (
+    <>
+      <article class="band-light surface-textured pt-28 sm:pt-36 pb-28 sm:pb-36">
+        <div class="studio-wrap">
+          <a
+            href={localePath(locale, "/blog")}
+            class="link-line font-mono-label text-xs text-[var(--muted)] hover:text-[var(--ink)] mb-8 inline-flex"
+          >
+            ← {isZh ? "返回全部文章" : "BACK TO WRITING"}
+          </a>
+
+          <header class="max-w-3xl space-y-5 mb-10 sm:mb-14">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2 font-mono-label text-xs text-[var(--muted)]">
+              <span class="text-[var(--band-accent)]">/ {publishIso}</span>
+              {entry.data.read ? <span>· {entry.data.read} {isZh ? "分钟阅读" : "MIN READ"}</span> : null}
+              {stored && entry.updatedAt !== publishIso && (
+                <span>· {isZh ? `更新 ${entry.updatedAt}` : `UPDATED ${entry.updatedAt}`}</span>
+              )}
+              <span class="px-2.5 py-0.5 rounded-full border border-[var(--line)] bg-[var(--surface)] text-[10px]">
+                {entry.language === "zh-CN" ? "中文原文" : "English original"}
+              </span>
+            </div>
+
+            <h1 class="font-display font-bold text-3xl sm:text-5xl lg:text-[3.4rem] leading-[1.08] tracking-[-0.03em] text-[var(--ink)] text-balance">
+              {title}
+            </h1>
+
+            {entry.data.description && (
+              <p class="text-base sm:text-xl text-[var(--muted)] leading-relaxed">
+                {description}
+              </p>
+            )}
+
+            {(entry.data.tags?.length ?? 0) > 0 && (
+              <div class="flex flex-wrap gap-2 pt-1">
+                {entry.data.tags!.map((tag) => (
+                  <span class="px-3 py-1 rounded-full border border-[var(--line)] bg-[var(--surface)] font-mono-label text-[10.5px] text-[var(--muted)]">
+                    #{tag}
+                  </span>
+                ))}
+              </div>
+            )}
+          </header>
+
+          {entry.cover && (
+            <figure class="max-w-4xl rounded-3xl overflow-hidden border border-[var(--line)] bg-[var(--surface-alt)] mb-12 sm:mb-14">
+              <img
+                src={entry.cover}
+                alt={title}
+                class="w-full max-h-[560px] object-cover block"
+              />
+            </figure>
+          )}
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+            <!-- Main prose -->
+            <div class="lg:col-span-8 min-w-0">
+              <div class="studio-prose markdown-content" lang={entry.language}>
+                {LegacyContent ? (
+                  <LegacyContent />
+                ) : (
+                  <div set:html={storedRendered?.html || ""} />
+                )}
+              </div>
+
+              <!-- End-of-article conversion card (turn organic SEO readers into client inquiries) -->
+              <div class="article-cta-band mt-16 pt-10 border-t border-[var(--line)] space-y-6">
+                <div class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+                  <div class="flex items-start gap-4">
+                    <img
+                      src="/assets/author.jpg"
+                      alt={brandName}
+                      width="56"
+                      height="56"
+                      class="w-14 h-14 rounded-full object-cover border border-[var(--line)] shrink-0"
+                    />
+                    <div class="space-y-1">
+                      <p class="font-mono-label text-[10.5px] text-[var(--band-accent)]">
+                        / {isZh ? "作者 · 开放合作" : "WRITTEN BY"}
+                      </p>
+                      <strong class="block font-display text-lg text-[var(--ink)]">
+                        {brandName}
+                      </strong>
+                      <p class="text-sm text-[var(--muted)] leading-relaxed max-w-md">
+                        {isZh
+                          ? "觉得这篇文章有帮助？我承接全栈开发、软件定制与技术顾问合作，也欢迎远程岗位交流。"
+                          : "Found this useful? I’m available for full-stack builds, custom software, advisory, and select remote roles."}
+                      </p>
+                    </div>
+                  </div>
+                  {settings.modules.contact && (
+                    <a
+                      href={localePath(locale, "/contact")}
+                      class="studio-btn studio-btn--solid studio-btn--sm shrink-0"
+                    >
+                      <span>{isZh ? "联系聊聊 →" : "Let’s talk →"}</span>
+                    </a>
+                  )}
+                </div>
+
+                {settings.modules.newsletter && (
+                  <NewsletterBox client:visible locale={locale} source={`article:${slug}`} compact />
+                )}
+              </div>
+
+              {relatedPosts.length > 0 && (
+                <section class="mt-14 pt-10 border-t border-[var(--line)] space-y-5">
+                  <p class="font-mono-label text-xs text-[var(--muted)]">
+                    <span class="slash">/</span>
+                    {isZh ? "继续阅读" : "MORE WRITING"}
+                  </p>
+                  <div class="divide-y divide-[var(--line)] border-y border-[var(--line)]">
+                    {relatedPosts.map((rp) => (
+                      <a
+                        href={localePath(
+                          locale,
+                          `/blog/${rp.slug.split("/").map(encodeURIComponent).join("/")}`,
+                        )}
+                        class="group py-4 flex items-baseline justify-between gap-4 hover:text-[var(--band-accent)] transition-colors"
+                      >
+                        <strong class="font-display font-semibold text-base sm:text-lg text-[var(--ink)] group-hover:text-[var(--band-accent)] transition-colors">
+                          {pickText(locale, rp.data.title, rp.data.title_en)}
+                        </strong>
+                        <span class="font-mono-label text-xs text-[var(--muted)] shrink-0 tabular-nums">
+                          {formatIsoDate(rp.data.publishDate)}
+                        </span>
+                      </a>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
+
+            <!-- Sticky auto-generated TOC sidebar -->
+            <aside class="article-sidebar hidden lg:block lg:col-span-4 lg:sticky lg:top-28 space-y-5">
+              <div
+                data-toc-wrap
+                hidden
+                class="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5"
+              >
+                <p class="font-mono-label text-[11px] text-[var(--band-accent)] mb-3">
+                  / {isZh ? "目录 · CONTENTS" : "ON THIS PAGE"}
+                </p>
+                <nav data-article-toc aria-label={isZh ? "文章目录" : "Table of contents"} />
+              </div>
+
+              <div class="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
+                <p class="font-mono-label text-[11px] text-[var(--muted)]">
+                  / {isZh ? "分享与工具" : "READER TOOLS"}
+                </p>
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    data-focus-toggle
+                    data-state="off"
+                    aria-pressed="false"
+                    class="px-3 py-1.5 rounded-full border border-[var(--line)] text-xs font-mono-label text-[var(--muted)] hover:border-[var(--band-accent)] hover:text-[var(--ink)] cursor-pointer transition-colors"
+                  >
+                    {isZh ? "专注阅读" : "FOCUS MODE"}
+                  </button>
+                  <button
+                    type="button"
+                    data-copy-text={articleUrl}
+                    class="px-3 py-1.5 rounded-full border border-[var(--line)] text-xs font-mono-label text-[var(--muted)] hover:border-[var(--band-accent)] hover:text-[var(--ink)] cursor-pointer transition-colors"
+                  >
+                    <span class="copy-default">{isZh ? "复制链接" : "COPY LINK"}</span>
+                    <span class="copy-done">{isZh ? "已复制 ✓" : "COPIED ✓"}</span>
+                  </button>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </article>
+
+      <!-- Notched reader quick dock -->
+      <div class="notched-dock" role="region" aria-label={isZh ? "阅读快捷工具" : "Reader controls"}>
+        <a
+          href={localePath(locale, "/blog")}
+          class="px-3 py-1.5 rounded-full text-xs text-white/80 hover:text-white transition-colors"
+        >
+          ← {isZh ? "列表" : "Index"}
+        </a>
+        <button
+          type="button"
+          data-focus-toggle
+          data-state="off"
+          aria-pressed="false"
+          class="px-3.5 py-1.5 rounded-full border border-white/20 text-xs font-mono-label text-white hover:border-[var(--accent)] cursor-pointer transition-colors"
+        >
+          {isZh ? "专注" : "Focus"}
+        </button>
+        <button
+          type="button"
+          data-copy-text={articleUrl}
+          class="px-3.5 py-1.5 rounded-full border border-white/20 text-xs text-white hover:border-[var(--accent)] cursor-pointer transition-colors"
+        >
+          <span class="copy-default">{isZh ? "分享" : "Share"}</span>
+          <span class="copy-done">✓</span>
+        </button>
+        <button
+          type="button"
+          data-scroll-top
+          class="px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer"
+          style="background: var(--accent); color: var(--accent-on);"
+          aria-label={isZh ? "回到顶部" : "Top"}
+        >
+          ↑
+        </button>
+      </div>
+    </>
+  ) : (
+    <section class="band-light surface-textured pt-40 pb-28 min-h-[65vh]">
+      <div class="studio-wrap max-w-xl text-center space-y-5">
+        <p class="font-mono-label text-[var(--band-accent)]">/ 404</p>
+        <h1 class="display-section">{isZh ? "文章不存在" : "Article not found"}</h1>
+        <p class="text-sm text-[var(--muted)]">
+          {isZh ? "该文章未发布或已下线。" : "This article has not been published or was removed."}
+        </p>
+        <a href={localePath(locale, "/blog")} class="studio-btn studio-btn--solid studio-btn--sm">
+          <span>{isZh ? "返回文章列表" : "Back to writing"}</span>
+        </a>
+      </div>
+    </section>
+  )}
+</StudioLayout>

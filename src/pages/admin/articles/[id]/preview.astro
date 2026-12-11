@@ -1,0 +1,81 @@
+---
+import AdminLayout from "../../../../layouts/AdminLayout.astro";
+import { detail } from "../../../../lib/server/articles";
+import { renderMarkdown } from "../../../../lib/server/markdown";
+export const prerender = false;
+const a = detail(Astro.params.id!);
+const d = a.revision.data;
+const rendered = await renderMarkdown(d, a.id, true);
+const messages = [...rendered.issues, ...rendered.warnings];
+---
+
+<AdminLayout title={`预览：${d.title || "未命名草稿"}`}>
+  <div class="preview-shell">
+    <div class="topline topline--card">
+      <div>
+        <a href={`/admin/articles/${a.id}`} class="back-link">← 返回编辑</a>
+        <div class="title-meta">
+          <span class="badge badge--featured">草稿独立预览</span>
+          <span class="status-pill" data-status={a.status}>{a.status}</span>
+        </div>
+      </div>
+      <div class="actions">
+        {a.published_revision_id && (
+          <a
+            href={`/blog/${a.slug}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="button btn-pill"
+          >
+            查看线上页面 ↗
+          </a>
+        )}
+        <a href={`/admin/articles/${a.id}`} class="button primary btn-pill">
+          继续编辑
+        </a>
+      </div>
+    </div>
+
+    {messages.length > 0 && (
+      <div class="notice" role="status">
+        {messages.join("\n")}
+      </div>
+    )}
+
+    <article class="panel preview-article markdown-content">
+      <header>
+        <div class="preview-article__meta">
+          <span>{d.publishDate}</span>
+          <span aria-hidden="true">·</span>
+          <span>/blog/{a.slug}</span>
+          {d.read ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>约 {d.read} 分钟阅读</span>
+            </>
+          ) : null}
+          <span aria-hidden="true">·</span>
+          <span>{d.language === "en" ? "English" : "中文"}</span>
+        </div>
+        <h1>{d.title || "未命名草稿"}</h1>
+        {d.description && <p class="preview-article__desc">{d.description}</p>}
+        {d.tags.length > 0 && (
+          <div class="preview-article__tags">
+            {d.tags.map((tag) => (
+              <span class="badge">{tag}</span>
+            ))}
+          </div>
+        )}
+        {d.cover && (
+          <img
+            class="preview-article__cover"
+            src={`/api/admin/assets/${d.cover}`}
+            alt={d.title || "文章封面"}
+          />
+        )}
+      </header>
+      <hr class="preview-article__divider" />
+      <div set:html={rendered.html || '<p class="muted">暂无正文内容。</p>'} />
+    </article>
+  </div>
+</AdminLayout>

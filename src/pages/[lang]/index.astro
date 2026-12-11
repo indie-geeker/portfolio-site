@@ -1,0 +1,891 @@
+---
+export const prerender = false;
+
+import StudioLayout from "../../layouts/StudioLayout.astro";
+import HeroStage, { type HeroSlide } from "../../components/interactive/HeroStage";
+import ProcessDial from "../../components/interactive/ProcessDial";
+import FaqAccordion from "../../components/interactive/FaqAccordion";
+import VoicesSwitcher from "../../components/interactive/VoicesSwitcher";
+import SocialIcon from "../../components/SocialIcon.astro";
+import { fromUrlLocale, localePath, pickText } from "../../lib/i18n";
+import { getSiteSettings } from "../../lib/server/settings";
+import { isPublishedSocialLink, withBrand } from "../../lib/content/settings";
+import {
+  getFeaturedBlogPosts,
+  getFeaturedProjects,
+  getVisibleBlogPosts,
+  getVisibleProjects,
+} from "../../data/content-queries";
+import { SERVICE_OFFERINGS, FAQ_ITEMS } from "../../data/studio";
+import { formatIsoDate } from "../../data/site-utils";
+
+const locale = fromUrlLocale(Astro.params.lang);
+if (!locale) {
+  return new Response("Not Found", {
+    status: 404,
+    headers: { "Content-Type": "text/plain; charset=utf-8", "X-Astro-Reroute": "no" },
+  });
+}
+
+const isZh = locale === "zh-CN";
+const settings = Astro.locals.siteSettings ?? getSiteSettings();
+const { modules, profile, socials, voices, hero } = settings;
+
+const allProjects = modules.products ? await getVisibleProjects() : [];
+const featuredProjects = modules.products ? await getFeaturedProjects(4) : [];
+const allPosts = modules.blog ? await getVisibleBlogPosts() : [];
+const featuredPosts = modules.blog ? await getFeaturedBlogPosts(4) : [];
+
+const enabledSocials = modules.socials ? socials.filter(isPublishedSocialLink) : [];
+const enabledVoices = voices.filter((v) => v.enabled);
+
+const brandName = isZh ? profile.brandZh : profile.brandEn;
+const heroTitleLines = (isZh ? profile.heroTitleZh : profile.heroTitleEn).split("\n");
+const heroSummary = isZh ? profile.heroSummaryZh : profile.heroSummaryEn;
+const heroEyebrow = isZh ? profile.heroEyebrowZh : profile.heroEyebrowEn;
+// First-screen copy is configured in /admin/settings → 首屏.
+// Phrases cycled by the hero typewriter (src/scripts/fx/typewriter.ts).
+const typewriterWords = isZh ? hero.typewriterWordsZh : hero.typewriterWordsEn;
+const typewriterPrefix = isZh ? hero.typewriterPrefixZh : hero.typewriterPrefixEn;
+const heroRole = isZh ? hero.roleZh : hero.roleEn;
+const photoUrl = hero.showPhoto && hero.photoId ? `/media/${hero.photoId}` : null;
+const ctaWork = isZh ? hero.ctaWorkZh : hero.ctaWorkEn;
+const ctaBlog = isZh ? hero.ctaBlogZh : hero.ctaBlogEn;
+const ctaContact = isZh ? hero.ctaContactZh : hero.ctaContactEn;
+const servicesLine = isZh ? hero.servicesLineZh : hero.servicesLineEn;
+const showcaseFallback = hero.showcaseCards.map((card) => ({
+  id: card.id,
+  title: isZh ? card.titleZh : card.titleEn,
+  subtitle: isZh ? card.subtitleZh : card.subtitleEn,
+  tag: card.tag,
+}));
+
+const resolveCoverUrl = (cover: unknown): string | null => {
+  if (!cover) return null;
+  if (typeof cover === "string") return cover;
+  if (typeof cover === "object" && "src" in cover && typeof (cover as { src: unknown }).src === "string") {
+    return (cover as { src: string }).src;
+  }
+  return null;
+};
+
+const heroSlides: HeroSlide[] = featuredProjects.slice(0, 4).map((p) => ({
+  id: p.id,
+  title: pickText(locale, p.data.title, p.data.title_en),
+  subtitle: pickText(locale, p.data.description, p.data.description_en),
+  tag: (isZh ? p.data.tags[0] : p.data.tags_en[0] || p.data.tags[0]) || (isZh ? "作品" : "WORK"),
+  year: p.data.publishDate.toISOString().slice(0, 4),
+  href: localePath(locale, `/work/${encodeURIComponent(p.id)}`),
+  cover: resolveCoverUrl(p.data.cover),
+}));
+
+const siteOrigin = Astro.site ?? new URL(Astro.url.origin);
+const sameAs = enabledSocials
+  .filter((s) => s.url.startsWith("http"))
+  .map((s) => s.url);
+
+const jsonLd: Array<Record<string, unknown>> = [
+  {
+    "@context": "https://schema.org",
+    "@type": "Person",
+    name: profile.brandEn,
+    alternateName: profile.brandZh,
+    url: new URL(localePath(locale, "/"), siteOrigin).href,
+    email: `mailto:${profile.email}`,
+    ...(heroRole ? { jobTitle: heroRole } : {}),
+    ...(photoUrl ? { image: new URL(photoUrl, siteOrigin).href } : {}),
+    knowsAbout: [
+      "Full-Stack Development",
+      "Custom Software",
+      "TypeScript",
+      "React",
+      "Astro",
+      "Node.js",
+      "Technical Advisory",
+    ],
+    ...(sameAs.length > 0 ? { sameAs } : {}),
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: brandName,
+    url: new URL(localePath(locale, "/"), siteOrigin).href,
+    inLanguage: locale,
+    description: heroSummary,
+  },
+];
+
+if (modules.faq) {
+  jsonLd.push({
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: FAQ_ITEMS.map((item) => ({
+      "@type": "Question",
+      name: isZh ? item.qZh : item.qEn,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: isZh ? item.aZh : item.aEn,
+      },
+    })),
+  });
+}
+
+const pageTitle =
+  withBrand(isZh ? hero.seoTitleZh : hero.seoTitleEn, brandName) || brandName;
+const pageKeywords = withBrand(isZh ? hero.seoKeywordsZh : hero.seoKeywordsEn, brandName);
+---
+
+<StudioLayout
+  title={pageTitle}
+  description={heroSummary}
+  locale={locale}
+  settings={settings}
+  keywords={pageKeywords}
+  jsonLd={jsonLd}
+>
+  <!-- 01 · HERO -->
+  <section
+    data-hero-curtain
+    class="band-light surface-textured relative overflow-hidden pt-28 sm:pt-36 pb-16 sm:pb-24"
+  >
+    <div class="hero-curtain-shade" data-hero-shade aria-hidden="true" />
+    <div
+      class="pointer-events-none absolute -top-24 right-[-10%] w-[520px] h-[520px] rounded-full opacity-20 blur-3xl"
+      style="background: radial-gradient(circle, rgba(var(--band-accent-rgb), 0.28), transparent 68%);"
+      aria-hidden="true"
+    />
+
+    <div class="studio-wrap relative z-10 will-change-transform" data-hero-inner>
+      <div
+        class:list={[
+          "grid grid-cols-1 gap-12 lg:gap-10 items-center",
+          modules.heroVisual ? "lg:grid-cols-12" : "max-w-4xl",
+        ]}
+      >
+        <div class:list={[modules.heroVisual ? "lg:col-span-7" : "", "space-y-6 sm:space-y-7"]}>
+          {photoUrl && (
+            <div class="hero-id">
+              <img
+                class="hero-id__photo"
+                src={photoUrl}
+                alt={brandName}
+                width="56"
+                height="56"
+                loading="eager"
+                decoding="async"
+              />
+              <span class="hero-id__text">
+                <b>{brandName}</b>
+                {heroRole && <span class="font-mono-label">{heroRole}</span>}
+              </span>
+            </div>
+          )}
+          <div class="flex flex-wrap items-center gap-3">
+            {profile.availabilityEnabled && (
+              <span
+                data-spring-pop
+                class="pop-badge inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[var(--line)] bg-[var(--surface)] text-xs font-medium text-[var(--ink)]"
+              >
+                <span class="status-beacon" aria-hidden="true" />
+                <span>{isZh ? profile.availabilityZh : profile.availabilityEn}</span>
+              </span>
+            )}
+            <span class="font-mono-label text-[var(--muted)]">
+              <span class="slash">/</span><span data-scramble>{heroEyebrow}</span>
+            </span>
+          </div>
+
+          <h1 class="display-hero text-[var(--ink)]" data-split-reveal>
+            {heroTitleLines.map((line, i) => (
+              <>
+                {i > 0 && <br />}
+                {i === heroTitleLines.length - 1 ? (
+                  <>
+                    {line.replace(/[.。]$/, "")}
+                    <span class="dot-accent">{/[.。]$/.test(line) ? line.slice(-1) : "."}</span>
+                  </>
+                ) : (
+                  line
+                )}
+              </>
+            ))}
+          </h1>
+
+          <p
+            class="hero-typer"
+            data-typewriter
+            data-words={JSON.stringify(typewriterWords)}
+            data-reveal
+            data-reveal-delay="90"
+          >
+            {typewriterPrefix}{" "}
+            <span class="hero-typer__word">
+              <span class="hero-typer__sizer" data-typewriter-sizer aria-hidden="true">{typewriterWords.reduce((a, b) => (b.length > a.length ? b : a))}</span>
+              <span class="hero-typer__live"><span data-typewriter-text>{typewriterWords[0]}</span><span class="hero-typer__caret" aria-hidden="true" /></span>
+            </span>
+          </p>
+
+          <p
+            class="text-base sm:text-lg text-[var(--muted)] leading-relaxed max-w-2xl"
+            data-reveal
+            data-reveal-delay="120"
+          >
+            {heroSummary}
+          </p>
+
+          <div
+            class="flex flex-wrap items-center gap-3 pt-1"
+            data-reveal
+            data-reveal-delay="170"
+          >
+            {modules.products && (
+              <a
+                href={localePath(locale, "/work")}
+                class="studio-btn studio-btn--solid"
+              >
+                <span class="text-roll">
+                  <span>{ctaWork}</span>
+                  <span aria-hidden="true">{ctaWork}</span>
+                </span>
+              </a>
+            )}
+            {modules.blog && (
+              <a
+                href={localePath(locale, "/blog")}
+                class="studio-btn"
+              >
+                <span class="text-roll">
+                  <span>{ctaBlog}</span>
+                  <span aria-hidden="true">{ctaBlog}</span>
+                </span>
+              </a>
+            )}
+            {modules.contact && (
+              <a
+                href={localePath(locale, "/contact")}
+                class="link-line font-semibold text-sm px-2 py-2 text-[var(--ink)]"
+              >
+                <span class="slash">/</span>
+                {ctaContact}
+              </a>
+            )}
+          </div>
+
+          <!-- Quiet metadata baseline (Thomas Gertenbach studio clock nod) -->
+          <div
+            class="pt-4 border-t border-[var(--line)] flex flex-wrap items-center gap-x-6 gap-y-2 font-mono-label text-[11px] text-[var(--muted)]"
+            data-reveal
+            data-reveal-delay="220"
+          >
+            <span>
+              {isZh ? profile.locationZh : profile.locationEn} ·{" "}
+              <b class="text-[var(--ink)] font-semibold tabular-nums" data-studio-clock data-timezone={profile.timezone}>
+                --:--:--
+              </b>
+            </span>
+            {modules.services && servicesLine && <span>{servicesLine}</span>}
+          </div>
+        </div>
+
+        {modules.heroVisual && (
+          <div class="lg:col-span-5" data-reveal data-reveal-delay="140">
+            <HeroStage
+              client:load
+              locale={locale}
+              slides={heroSlides}
+              fallbackCards={showcaseFallback}
+              projectCount={allProjects.length}
+              postCount={allPosts.length}
+              workHref={
+                modules.products
+                  ? localePath(locale, "/work")
+                  : modules.blog
+                    ? localePath(locale, "/blog")
+                    : localePath(locale, "/about")
+              }
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 · VELOCITY-REACTIVE BIDIRECTIONAL MARQUEE STRIP -->
+  {modules.marquee && (
+    <div
+      class="band-dark relative z-20 py-4 sm:py-5 border-y border-white/10 marquee-shell overflow-hidden"
+      aria-label={isZh ? "核心技术与能力" : "Core capabilities"}
+    >
+      <div class="marquee-track" data-velocity-marquee data-marquee-speed="38">
+        {[0, 1].map((dup) => (
+          <div class="flex items-center shrink-0" aria-hidden={dup === 1 ? "true" : undefined}>
+            {hero.marquee.map((tok) => (
+              <span class="inline-flex items-center gap-6 px-6 font-mono-label text-xs sm:text-[13px] tracking-[0.14em] whitespace-nowrap">
+                <span class={tok.accent ? "text-[var(--accent)] font-semibold" : "text-white/80"}>
+                  {tok.label}
+                </span>
+                <span class="text-white/25">/</span>
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  )}
+
+  <!-- 03 · SELECTED WORK / PORTFOLIO -->
+  {modules.products && (
+    <section
+      id="work"
+      aria-labelledby="home-work-heading"
+      class="band-light surface-textured py-[var(--section-space)] border-b border-[var(--line)]"
+    >
+      <div class="studio-wrap">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12 sm:mb-16" data-reveal>
+          <div class="space-y-3 max-w-2xl">
+            <p class="font-mono-label text-[var(--muted)]">
+              <span class="slash">/</span>
+              {isZh ? "01 · 精选作品集" : "01 · SELECTED WORK"}
+            </p>
+            <h2 id="home-work-heading" class="display-section" data-split-reveal>
+              {isZh ? "近期作品与产品" : "Work. What I build"}
+              <span class="dot-accent">.</span>
+            </h2>
+            <p class="text-sm sm:text-base text-[var(--muted)] leading-relaxed text-pretty max-w-3xl">
+              {isZh
+                ? "涵盖独立数字产品、全栈 Web 应用、定制软件与开源工具，附带架构思路与交付细节。"
+                : "Independent products, full-stack web applications, custom software, and open-source tools — built with attention to craft and durability."}
+            </p>
+          </div>
+
+          {/* Landing slot for the flying hero card (card-flight.ts, desktop only) */}
+          {modules.heroVisual && (
+            <div class="card-dock" data-card-dock aria-hidden="true">
+              <span class="card-dock__label">{isZh ? "/ 正在展示" : "/ NOW SHOWING"}</span>
+            </div>
+          )}
+
+          <a href={localePath(locale, "/work")} class="studio-btn studio-btn--sm self-start md:self-auto">
+            <span class="text-roll">
+              <span>
+                {isZh
+                  ? `查看全部作品 (${allProjects.length}) →`
+                  : `View all work (${allProjects.length}) →`}
+              </span>
+              <span aria-hidden="true">
+                {isZh
+                  ? `查看全部作品 (${allProjects.length}) →`
+                  : `View all work (${allProjects.length}) →`}
+              </span>
+            </span>
+          </a>
+        </div>
+
+        {featuredProjects.length > 0 ? (
+          <div
+            class:list={[
+              "focus-grid grid gap-6 sm:gap-8",
+              featuredProjects.length === 1
+                ? "grid-cols-1"
+                : "grid-cols-1 md:grid-cols-2",
+            ]}
+          >
+            {featuredProjects.map((project, idx) => {
+              const title = pickText(locale, project.data.title, project.data.title_en);
+              const desc = pickText(locale, project.data.description, project.data.description_en);
+              const cover = resolveCoverUrl(project.data.cover);
+              const tags = (isZh ? project.data.tags : project.data.tags_en.length ? project.data.tags_en : project.data.tags).slice(0, 3);
+              const status = pickText(locale, project.data.status, project.data.status_en);
+              const year = project.data.publishDate.toISOString().slice(0, 4);
+              const href = localePath(locale, `/work/${encodeURIComponent(project.id)}`);
+              const isHeroSpan = featuredProjects.length === 1 || (featuredProjects.length === 3 && idx === 0);
+
+              return (
+                <a
+                  href={href}
+                  data-cursor={isZh ? "查看案例" : "VIEW CASE"}
+                  data-stagger-item
+                  data-tilt={isHeroSpan ? "2.5" : "4"}
+                  class:list={[
+                    "focus-card group block rounded-3xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden hover:border-[var(--band-accent)]",
+                    isHeroSpan && featuredProjects.length === 1
+                      ? "grid grid-cols-1 lg:grid-cols-12"
+                      : isHeroSpan
+                        ? "md:col-span-2 grid grid-cols-1 lg:grid-cols-12"
+                        : "flex flex-col",
+                  ]}
+                >
+                  <div
+                    data-media-reveal
+                    data-shared={`work-${project.id}`}
+                    class:list={[
+                      "relative overflow-hidden bg-[var(--surface-alt)]",
+                      isHeroSpan
+                        ? "lg:col-span-7 aspect-[16/10] lg:aspect-auto lg:min-h-[360px]"
+                        : "aspect-[16/10]",
+                    ]}
+                  >
+                    {cover ? (
+                      <img
+                        src={cover}
+                        alt={title}
+                        loading={idx < 2 ? "eager" : "lazy"}
+                        class="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
+                      />
+                    ) : (
+                      <div class="w-full h-full flex flex-col justify-between p-6 bg-[var(--dark)] text-white">
+                        <span class="font-mono-label text-[11px] text-[var(--accent)]">
+                          / {String(idx + 1).padStart(2, "0")} · {year}
+                        </span>
+                        <span class="font-display font-extrabold text-4xl sm:text-5xl tracking-tight text-white/15">
+                          {title}
+                        </span>
+                      </div>
+                    )}
+                    {status && (
+                      <span class="absolute top-4 left-4 px-3 py-1 rounded-full bg-black/70 backdrop-blur-sm text-white font-mono-label text-[10px]">
+                        {status}
+                      </span>
+                    )}
+                  </div>
+
+                  <div
+                    class:list={[
+                      "p-6 sm:p-7 flex flex-col justify-between gap-5",
+                      isHeroSpan ? "lg:col-span-5 lg:p-9" : "flex-1",
+                    ]}
+                  >
+                    <div class="space-y-3">
+                      <div class="flex items-center justify-between gap-2 font-mono-label text-[11px] text-[var(--muted)]">
+                        <span>{String(idx + 1).padStart(2, "0")} / {year}</span>
+                        {project.data.role && (
+                          <span class="truncate">
+                            {pickText(locale, project.data.role, project.data.role_en)}
+                          </span>
+                        )}
+                      </div>
+                      <h3 class="font-display font-bold text-2xl sm:text-[1.7rem] leading-tight tracking-tight text-[var(--ink)]">
+                        <span class="focus-card__slash" aria-hidden="true">/</span>
+                        {title}
+                      </h3>
+                      <p class="text-sm text-[var(--muted)] leading-relaxed line-clamp-3">
+                        {desc}
+                      </p>
+                      {(project.data.outcome || project.data.outcome_en) && (
+                        <p class="text-xs font-medium text-[var(--band-accent)] pt-1">
+                          ↗ {pickText(locale, project.data.outcome, project.data.outcome_en)}
+                        </p>
+                      )}
+                    </div>
+
+                    <div class="flex items-center justify-between gap-3 pt-4 border-t border-[var(--line)]">
+                      <div class="flex flex-wrap gap-1.5">
+                        {tags.map((tag) => (
+                          <span class="px-2.5 py-0.5 rounded-full border border-[var(--line)] bg-[var(--surface-alt)] font-mono-label text-[10.5px] text-[var(--muted)]">
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                      <span class="font-mono-label text-xs text-[var(--ink)] group-hover:text-[var(--band-accent)] transition-colors shrink-0">
+                        {isZh ? "详情 ↗" : "CASE ↗"}
+                      </span>
+                    </div>
+                  </div>
+                </a>
+              );
+            })}
+          </div>
+        ) : (
+          <div class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-8 sm:p-12 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+            <div class="space-y-2 max-w-xl">
+              <p class="font-mono-label text-[var(--band-accent)]">
+                / {isZh ? "作品归档整理中" : "ARCHIVE IN PROGRESS"}
+              </p>
+              <h3 class="font-display font-bold text-2xl tracking-tight">
+                {isZh ? "新一批案例正在撰写与发布中。" : "New case studies are being prepared."}
+              </h3>
+              <p class="text-sm text-[var(--muted)] leading-relaxed">
+                {isZh
+                  ? "你可以先浏览创意实验室中的实时交互 Demo，或直接联系我索取针对性的过往项目介绍。"
+                  : "Explore interactive prototypes in the Lab, or reach out directly for tailored samples relevant to your project or role."}
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2.5">
+              {modules.lab && (
+                <a href={localePath(locale, "/lab")} class="studio-btn studio-btn--sm">
+                  <span>{isZh ? "逛逛实验室 →" : "Visit /lab →"}</span>
+                </a>
+              )}
+              {modules.contact && (
+                <a href={localePath(locale, "/contact")} class="studio-btn studio-btn--solid studio-btn--sm">
+                  <span>{isZh ? "索取案例介绍" : "Request samples"}</span>
+                </a>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  )}
+
+  <!-- 04 · LATEST WRITING / ARTICLES (chapter 02) -->
+  {modules.blog && (
+    <section
+      id="writing"
+      aria-labelledby="home-blog-heading"
+      class="band-light surface-textured py-[var(--section-space)] border-b border-[var(--line)]"
+    >
+      <div class="studio-wrap">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12" data-reveal>
+          <div class="space-y-3 max-w-2xl">
+            <p class="font-mono-label text-[var(--muted)]">
+              <span class="slash">/</span>
+              {isZh ? "02 · 文章与工程笔记" : "02 · WRITING & INSIGHTS"}
+            </p>
+            <h2 id="home-blog-heading" class="display-section" data-split-reveal>
+              {isZh ? "最新文章与思考" : "Ideas, notes & builds"}
+              <span class="dot-accent">.</span>
+            </h2>
+            <p class="text-sm sm:text-base text-[var(--muted)] leading-relaxed">
+              {isZh
+                ? "记录全栈架构实践、前端交互细节、独立产品发布与工程复盘。"
+                : "Practical field notes on full-stack architecture, interface craft, product launches, and lessons learned."}
+            </p>
+          </div>
+          <a href={localePath(locale, "/blog")} class="studio-btn studio-btn--sm self-start md:self-auto">
+            <span class="text-roll">
+              <span>
+                {isZh
+                  ? `全部文章 (${allPosts.length}) →`
+                  : `All writing (${allPosts.length}) →`}
+              </span>
+              <span aria-hidden="true">
+                {isZh
+                  ? `全部文章 (${allPosts.length}) →`
+                  : `All writing (${allPosts.length}) →`}
+              </span>
+            </span>
+          </a>
+        </div>
+
+        {featuredPosts.length > 0 ? (
+          <div class="focus-grid divide-y divide-[var(--line)] border-y border-[var(--line)]">
+            {featuredPosts.map((post, idx) => {
+              const title = pickText(locale, post.data.title, post.data.title_en);
+              const desc = pickText(
+                locale,
+                post.data.description,
+                post.data.description_en,
+              );
+              const date = formatIsoDate(post.data.publishDate);
+              const tags = (post.data.tags ?? []).slice(0, 3);
+              const href = localePath(
+                locale,
+                `/blog/${post.slug.split("/").map(encodeURIComponent).join("/")}`,
+              );
+              return (
+                <a
+                  href={href}
+                  data-cursor={isZh ? "阅读" : "READ"}
+                  data-stagger-item
+                  class="focus-card group grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 items-baseline py-6 sm:py-7 px-3 -mx-3 rounded-2xl hover:bg-[var(--surface)]"
+                >
+                  <div class="md:col-span-3 flex items-center gap-3 font-mono-label text-xs text-[var(--muted)] tabular-nums">
+                    <span class="text-[var(--band-accent)]">
+                      {String(idx + 1).padStart(2, "0")}
+                    </span>
+                    <time datetime={date}>{date}</time>
+                    {post.data.read ? <span>· {post.data.read}m</span> : null}
+                  </div>
+                  <div class="md:col-span-6 space-y-1.5">
+                    <h3 class="font-display font-bold text-xl sm:text-2xl tracking-tight text-[var(--ink)]">
+                      <span class="focus-card__slash" aria-hidden="true">/</span>
+                      {title}
+                    </h3>
+                    {desc && (
+                      <p class="text-sm text-[var(--muted)] line-clamp-2 leading-relaxed">
+                        {desc}
+                      </p>
+                    )}
+                  </div>
+                  <div class="md:col-span-3 flex items-center md:justify-end gap-2 flex-wrap">
+                    {tags.map((tag) => (
+                      <span class="px-2.5 py-0.5 rounded-full border border-[var(--line)] font-mono-label text-[10px] text-[var(--muted)]">
+                        {tag}
+                      </span>
+                    ))}
+                    <span class="ml-1 text-sm text-[var(--muted)] group-hover:text-[var(--band-accent)] group-hover:translate-x-1 transition-all" aria-hidden="true">
+                      →
+                    </span>
+                  </div>
+                </a>
+              );
+            })}
+          </div>
+        ) : (
+          <div class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-8 sm:p-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1.5">
+              <p class="font-mono-label text-[var(--band-accent)]">
+                / {isZh ? "专栏筹备中" : "PUBLISHING SOON"}
+              </p>
+              <p class="font-display font-semibold text-xl">
+                {isZh ? "首批工程复盘与产品手记即将发布。" : "The first batch of engineering essays is coming soon."}
+              </p>
+            </div>
+            <a href="/rss.xml" class="studio-btn studio-btn--sm">
+              <span>{isZh ? "订阅 RSS ↗" : "Subscribe via RSS ↗"}</span>
+            </a>
+          </div>
+        )}
+      </div>
+    </section>
+  )}
+
+  <!-- 05 · SERVICES & PARTNERSHIP (chapter 03, part 1: capabilities; dark band, no pricing) -->
+  {modules.services && (
+    <section
+      id="services"
+      aria-labelledby="home-services-heading"
+      class="band-dark py-[var(--section-space)] border-b border-white/10"
+    >
+      <div class="studio-wrap">
+        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12 sm:mb-16" data-reveal>
+          <div class="space-y-3 max-w-2xl">
+            <p class="font-mono-label text-[var(--band-accent)]">
+              / {isZh ? "03 · 服务与合作" : "03 · SERVICES & PARTNERSHIP"}
+            </p>
+            <h2 id="home-services-heading" class="display-section" data-split-reveal>
+              {isZh ? "我如何协助你的团队" : "How we can work together"}
+              <span class="dot-accent">.</span>
+            </h2>
+            <p class="text-sm sm:text-base text-[var(--muted)] leading-relaxed">
+              {isZh
+                ? "除维护个人产品与技术写作外，承接精选的全栈开发、软件定制与技术顾问项目，同时对优质远程工程岗位保持开放。"
+                : "Alongside independent products and writing, I partner on select full-stack builds, custom software, and technical advisory — and stay open to strong remote engineering roles."}
+            </p>
+          </div>
+          {modules.contact && (
+            <a href={localePath(locale, "/contact")} class="studio-btn studio-btn--accent studio-btn--sm self-start lg:self-auto">
+              <span class="text-roll">
+                <span>{isZh ? "沟通具体需求 →" : "Discuss your scope →"}</span>
+                <span aria-hidden="true">{isZh ? "沟通具体需求 →" : "Discuss your scope →"}</span>
+              </span>
+            </a>
+          )}
+        </div>
+
+        <div class="focus-grid grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
+          {SERVICE_OFFERINGS.map((svc) => (
+            <article
+              data-stagger-item
+              class="focus-card group rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8 flex flex-col justify-between gap-6 hover:border-[var(--band-accent)]"
+            >
+              <div class="space-y-4">
+                <div class="flex items-center justify-between gap-3">
+                  <span class="font-mono-label text-xs text-[var(--band-accent)]">
+                    ({svc.num}) {isZh ? svc.eyebrowZh : svc.eyebrowEn}
+                  </span>
+                </div>
+                <h3 class="font-display font-bold text-2xl sm:text-3xl tracking-tight text-[var(--ink)]">
+                  <span class="focus-card__slash" aria-hidden="true">/</span>
+                  {isZh ? svc.titleZh : svc.titleEn}
+                </h3>
+                <p class="text-sm sm:text-[15px] text-[var(--muted)] leading-relaxed">
+                  {isZh ? svc.summaryZh : svc.summaryEn}
+                </p>
+                <ul class="space-y-2 pt-2 text-sm text-[var(--ink)]/85">
+                  {(isZh ? svc.deliverablesZh : svc.deliverablesEn).map((line) => (
+                    <li class="flex items-start gap-2.5">
+                      <span class="text-[var(--band-accent)] font-mono text-xs mt-1 shrink-0">/</span>
+                      <span>{line}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div class="pt-5 border-t border-[var(--line)] flex flex-wrap items-center justify-between gap-3">
+                <span class="text-xs text-[var(--muted)]">
+                  {isZh ? svc.fitZh : svc.fitEn}
+                </span>
+                <a
+                  href={
+                    modules.contact
+                      ? `${localePath(locale, "/contact")}?scope=${svc.scopeKey}#inquiry`
+                      : `mailto:${profile.email}`
+                  }
+                  class="link-line font-mono-label text-xs text-[var(--band-accent)] shrink-0"
+                >
+                  {isZh ? "发起沟通 ↗" : "INQUIRE ↗"}
+                </a>
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  )}
+
+  <!-- 06 · SERVICES & PARTNERSHIP (chapter 03, part 2: how we partner, sticky orbital dial) -->
+  {modules.process && (
+    <section
+      id="process"
+      aria-labelledby="home-process-heading"
+      class="band-light border-b border-[var(--line)] overflow-x-clip"
+      style="background-color: var(--surface-alt);"
+    >
+      <ProcessDial client:load locale={locale} />
+    </section>
+  )}
+
+  <!-- Horizontal scrubbed kinetic display statement -->
+  <div
+    class="band-light surface-textured py-10 sm:py-14 border-b border-[var(--line)] overflow-x-clip"
+    aria-hidden="true"
+  >
+    <div
+      class="scrub-word-track px-6"
+      data-scrub-x
+      data-scrub-from="3"
+      data-scrub-to="-20"
+    >
+      <span class="text-[var(--ink)]/12">DESIGN</span>
+      <span class="text-[var(--band-accent)]/70">/</span>
+      <span class="text-[var(--ink)]/90">ENGINEER</span>
+      <span class="text-[var(--band-accent)]/70">/</span>
+      <span class="text-[var(--ink)]/12">SHIP</span>
+      <span class="text-[var(--band-accent)]/70">/</span>
+      <span class="text-[var(--ink)]/90">WRITE</span>
+      <span class="text-[var(--band-accent)]">.</span>
+    </div>
+  </div>
+
+  <!-- 07 · VOICES / TESTIMONIALS (Shown only when enabled AND populated in /admin) -->
+  {modules.voices && enabledVoices.length > 0 && (
+    <section
+      id="voices"
+      aria-labelledby="home-voices-heading"
+      class="band-light surface-textured py-[var(--section-space)] border-b border-[var(--line)]"
+    >
+      <div class="studio-wrap">
+        <div class="space-y-3 mb-10" data-reveal>
+          <p class="font-mono-label text-[var(--muted)]">
+            <span class="slash">/</span>
+            {isZh ? "合作评价" : "VOICES"}
+          </p>
+          <h2 id="home-voices-heading" class="display-section">
+            {isZh ? "来自合作伙伴的反馈" : "From teams I’ve worked with"}
+            <span class="dot-accent">.</span>
+          </h2>
+        </div>
+        <VoicesSwitcher client:visible locale={locale} voices={enabledVoices} />
+      </div>
+    </section>
+  )}
+
+  <!-- 08 · LAB CALLOUT STRIP (Optional when lab enabled) -->
+  {modules.lab && (
+    <section class="band-dark py-14 sm:py-18 border-b border-white/10">
+      <div class="studio-wrap flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div class="space-y-2 max-w-2xl">
+          <p class="font-mono-label text-[var(--accent)]">
+            / {isZh ? "创意实验室 · /LAB" : "INTERACTIVE PLAYGROUND · /LAB"}
+          </p>
+          <h2 class="font-display font-bold text-2xl sm:text-4xl tracking-tight text-white">
+            {isZh
+              ? "光栅卡片、弹簧点阵与可变字体实验。"
+              : "Lenticular cards, spring grids & kinetic typography."}
+          </h2>
+        </div>
+        <a href={localePath(locale, "/lab")} class="studio-btn self-start md:self-auto" style="background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.2); color: #fff;">
+          <span class="text-roll">
+            <span>{isZh ? "打开实验台 →" : "Open workbench →"}</span>
+            <span aria-hidden="true">{isZh ? "打开实验台 →" : "Open workbench →"}</span>
+          </span>
+        </a>
+      </div>
+    </section>
+  )}
+
+  <!-- 09 · STICKY 2-COLUMN FAQ -->
+  {modules.faq && (
+    <section
+      id="faq"
+      aria-labelledby="faq-heading"
+      class="band-light surface-textured py-[var(--section-space)] border-b border-[var(--line)]"
+    >
+      <div class="studio-wrap">
+        <FaqAccordion
+          client:visible
+          locale={locale}
+          contactHref={`${localePath(locale, "/contact")}?scope=other#inquiry`}
+          contactEnabled={modules.contact}
+          email={profile.email}
+        />
+      </div>
+    </section>
+  )}
+
+  <!-- 10 · SOCIAL CHANNELS -->
+  {enabledSocials.length > 0 && (
+    <section
+      id="socials"
+      aria-labelledby="home-socials-heading"
+      class="band-light py-16 sm:py-22"
+    >
+      <div class="studio-wrap">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10" data-reveal>
+          <div class="space-y-2">
+            <p class="font-mono-label text-[var(--muted)]">
+              <span class="slash">/</span>
+              {isZh ? "社交媒体与动态" : "SOCIAL CHANNELS"}
+            </p>
+            <h2 id="home-socials-heading" class="font-display font-bold text-2xl sm:text-4xl tracking-tight" data-split-reveal>
+              {isZh ? "在这些平台关注我" : "Follow along elsewhere"}
+              <span class="dot-accent">.</span>
+            </h2>
+          </div>
+          <a href="/rss.xml" class="link-line font-mono-label text-xs text-[var(--muted)] hover:text-[var(--ink)]">
+            RSS FEED ↗
+          </a>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {enabledSocials.map((s) => {
+            const desc = isZh ? s.descriptionZh : s.descriptionEn;
+            return (
+              <a
+                href={s.url}
+                data-stagger-item
+                target={s.url.startsWith("http") ? "_blank" : undefined}
+                rel={s.url.startsWith("http") ? "noopener noreferrer" : undefined}
+                class="group rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 flex items-start justify-between gap-4 hover:border-[var(--band-accent)] transition-colors"
+              >
+                <div class="space-y-1.5 min-w-0">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-8 h-8 rounded-full border border-[var(--line)] bg-[var(--surface-alt)] flex items-center justify-center text-[var(--ink)] group-hover:text-[var(--band-accent)] group-hover:border-[var(--band-accent)] transition-colors">
+                      <SocialIcon platform={s.platform} size={15} />
+                    </span>
+                    <div>
+                      <strong class="block text-sm font-semibold text-[var(--ink)]">
+                        {isZh ? s.nameZh : s.nameEn}
+                      </strong>
+                      {s.handle && (
+                        <span class="block font-mono-label text-[10px] text-[var(--muted)]">
+                          {s.handle}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {desc && <p class="text-xs text-[var(--muted)] leading-relaxed pt-1">{desc}</p>}
+                </div>
+                <span class="font-mono text-sm text-[var(--muted)] group-hover:text-[var(--band-accent)] transition-colors shrink-0">
+                  ↗
+                </span>
+              </a>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  )}
+</StudioLayout>

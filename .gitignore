@@ -1,0 +1,106 @@
+# Build output
+dist/
+.output/
+.vercel/
+.netlify/
+
+# Generated types
+.astro/
+
+# Dependencies
+node_modules/
+.yarn/
+.pnp.*
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+*.log
+
+# Environment variables
+.env
+.env.local
+.env.production
+.env.development
+.env.test
+.env*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+*.sublime-workspace
+*.sublime-project
+*~
+.project
+.classpath
+.settings/
+.vscode-test
+
+# OS files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Desktop.ini
+
+# Test coverage
+coverage/
+*.lcov
+.nyc_output/
+
+# Temporary files
+*.tmp
+*.temp
+.cache/
+.temp/
+.sass-cache/
+
+# Optional npm cache directory
+.npm
+
+# Optional eslint cache
+.eslintcache
+
+# Optional stylelint cache
+.stylelintcache
+
+# Misc
+*.swp
+*.swo
+*~
+.history/
+
+# AI & Agents
+CLAUDE.md
+AGENTS.md
+.agent/
+.agents/
+.codex/
+.cursor/
+.cursorrules
+.cline/
+.roo/
+.gemini/
+.windsurfrules
+
+docs/
+.gstack/
+
+# Runtime article data (production uses an external persistent directory)
+.content-data/
+playwright-report/
+test-results/
+.admin-backup-*/

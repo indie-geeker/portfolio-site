@@ -1,0 +1,74 @@
+---
+export const prerender = false;
+
+import StudioLayout from "../../layouts/StudioLayout.astro";
+import LabWorkbench from "../../components/interactive/LabWorkbench";
+import { fromUrlLocale, localePath } from "../../lib/i18n";
+import { getSiteSettings } from "../../lib/server/settings";
+
+const locale = fromUrlLocale(Astro.params.lang);
+if (!locale) {
+  return new Response("Not Found", {
+    status: 404,
+    headers: { "Content-Type": "text/plain; charset=utf-8", "X-Astro-Reroute": "no" },
+  });
+}
+
+const isZh = locale === "zh-CN";
+const settings = Astro.locals.siteSettings ?? getSiteSettings();
+const title = isZh ? "创意实验室 · Lab" : "Interactive Lab";
+const description = isZh
+  ? "交互微动效、光栅视差卡片、弹簧物理点阵与可变字体实验工作台。"
+  : "Small real-time experiments in interface physics, lenticular cards, vector grids, and kinetic typography.";
+---
+
+<StudioLayout
+  title={title}
+  description={description}
+  locale={locale}
+  settings={settings}
+>
+  <section class="band-dark band-keep-dark lab-cutting-mat pt-32 sm:pt-40 pb-24 sm:pb-32 min-h-[82vh]">
+    <div class="studio-wrap">
+      <header class="max-w-3xl space-y-4 mb-12 sm:mb-16">
+        <p class="font-mono-label text-[var(--accent)]">
+          / {isZh ? "工作台 · EXPERIMENTAL" : "WORKBENCH · EXPERIMENTAL"}
+        </p>
+        <h1 class="display-hero text-white">
+          {isZh ? "创意实验室" : "Lab"}
+          <span class="dot-accent">.</span>
+        </h1>
+        <p class="text-base sm:text-lg text-white/68 leading-relaxed">
+          {description}
+        </p>
+      </header>
+
+      {settings.modules.lab ? (
+        <LabWorkbench client:load locale={locale} />
+      ) : (
+        <div class="rounded-3xl border border-white/15 bg-white/[0.04] p-10 text-center space-y-4">
+          <p class="font-mono-label text-[var(--accent)]">/ {isZh ? "模块已隐藏" : "SECTION HIDDEN"}</p>
+          <p class="text-white/70 text-sm">
+            {isZh ? "实验室板块当前已在后台设为隐藏。" : "The lab section is currently hidden by the site administrator."}
+          </p>
+          <a href={localePath(locale, "/")} class="studio-btn studio-btn--accent studio-btn--sm">
+            <span>{isZh ? "返回首页" : "Back home"}</span>
+          </a>
+        </div>
+      )}
+    </div>
+  </section>
+</StudioLayout>
+
+<style>
+  /* Subtle dark cutting-mat grid echoing Thomas Gertenbach's /lab workshop */
+  .lab-cutting-mat {
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+      linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+    background-size: 96px 96px, 96px 96px, 24px 24px, 24px 24px;
+    background-position: -1px -1px;
+  }
+</style>

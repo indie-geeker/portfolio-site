@@ -1,0 +1,177 @@
+---
+export const prerender = false;
+
+import StudioLayout from "../../layouts/StudioLayout.astro";
+import InquiryForm from "../../components/interactive/InquiryForm";
+import { fromUrlLocale, localePath } from "../../lib/i18n";
+import { getSiteSettings } from "../../lib/server/settings";
+
+const locale = fromUrlLocale(Astro.params.lang);
+if (!locale) {
+  return new Response("Not Found", {
+    status: 404,
+    headers: { "Content-Type": "text/plain; charset=utf-8", "X-Astro-Reroute": "no" },
+  });
+}
+
+const isZh = locale === "zh-CN";
+const settings = Astro.locals.siteSettings ?? getSiteSettings();
+const { profile, modules } = settings;
+const initialScope = Astro.url.searchParams.get("scope") || "";
+
+const title = isZh ? "联系与合作咨询" : "Contact & Inquiries";
+const description = isZh
+  ? "欢迎沟通全栈开发、软件定制、技术顾问项目或远程工程岗位。"
+  : "Reach out to discuss full-stack development, custom software, technical advisory, or remote roles.";
+---
+
+<StudioLayout
+  title={title}
+  description={description}
+  locale={locale}
+  settings={settings}
+  showNewsletter={false}
+>
+  <section class="band-light surface-textured pt-32 sm:pt-40 pb-24 sm:pb-32">
+    <div class="studio-wrap">
+      <header class="max-w-3xl space-y-4 mb-12 sm:mb-16" data-reveal>
+        <div class="flex flex-wrap items-center gap-3">
+          {profile.availabilityEnabled && (
+            <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[var(--line)] bg-[var(--surface)] text-xs font-medium">
+              <span class="status-beacon" aria-hidden="true" />
+              <span>{isZh ? profile.availabilityZh : profile.availabilityEn}</span>
+            </span>
+          )}
+          <span class="font-mono-label text-[var(--muted)]">
+            <span class="slash">/</span>
+            {isZh ? "合作与联系" : "START A CONVERSATION"}
+          </span>
+        </div>
+        <h1 class="display-hero">
+          {isZh ? "说说你的想法或机会" : "Let’s build something solid"}
+          <span class="dot-accent">.</span>
+        </h1>
+        <p class="text-base sm:text-lg text-[var(--muted)] leading-relaxed">
+          {description}
+        </p>
+      </header>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+        <div class="lg:col-span-8">
+          {modules.contact ? (
+            <div
+              id="inquiry"
+              class="rounded-3xl border border-[var(--line)] bg-[var(--surface-alt)]/55 p-6 sm:p-10 scroll-mt-28"
+            >
+              <InquiryForm
+                client:load
+                locale={locale}
+                initialScope={initialScope}
+                responseSla={isZh ? profile.responseSlaZh : profile.responseSlaEn}
+                emailFallback={profile.email}
+              />
+            </div>
+          ) : (
+            <div class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-8 space-y-4">
+              <p class="font-mono-label text-[var(--band-accent)]">/ {isZh ? "直接邮件联系" : "DIRECT EMAIL"}</p>
+              <p class="text-sm text-[var(--muted)]">
+                {isZh
+                  ? "在线表单当前未开放，欢迎直接发送邮件联系。"
+                  : "The online form is currently disabled. Please reach out directly via email."}
+              </p>
+              <a href={`mailto:${profile.email}`} class="studio-btn studio-btn--solid studio-btn--sm">
+                <span>{profile.email} ↗</span>
+              </a>
+            </div>
+          )}
+        </div>
+
+        <aside class="lg:col-span-4 lg:sticky lg:top-28 space-y-5">
+          <!-- Human touch founder card -->
+          <div class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6 space-y-4">
+            <div class="flex items-center gap-3.5">
+              <img
+                src="/assets/author.jpg"
+                alt={isZh ? profile.brandZh : profile.brandEn}
+                width="52"
+                height="52"
+                class="w-13 h-13 rounded-full object-cover border border-[var(--line)]"
+              />
+              <div>
+                <p class="font-mono-label text-[10px] text-[var(--band-accent)]">
+                  / {isZh ? "直接与我本人沟通" : "DIRECT RESPONSE"}
+                </p>
+                <strong class="font-display font-bold text-base">
+                  {isZh ? profile.brandZh : profile.brandEn}
+                </strong>
+              </div>
+            </div>
+            <p class="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
+              {isZh
+                ? `无销售转接，每一条消息都由我亲自阅读与回复。${profile.responseSlaZh}。`
+                : `No middlemen — every inquiry goes straight to me. ${profile.responseSlaEn}.`}
+            </p>
+          </div>
+
+          <div class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6 space-y-4 text-sm">
+            <p class="font-mono-label text-[11px] text-[var(--muted)]">
+              <span class="slash">/</span>
+              {isZh ? "其他联系方式" : "DIRECT CHANNELS"}
+            </p>
+            <div class="space-y-3">
+              <div>
+                <span class="block text-xs text-[var(--muted)] mb-1">{isZh ? "电子邮箱" : "Email"}</span>
+                <button
+                  type="button"
+                  data-copy-text={profile.email}
+                  class="link-line font-semibold text-[var(--ink)] cursor-pointer"
+                >
+                  <span class="copy-default">{profile.email}</span>
+                  <span class="copy-done text-[var(--band-accent)]">{isZh ? "已复制 ✓" : "Copied ✓"}</span>
+                </button>
+              </div>
+              {profile.wechatId && (
+                <div>
+                  <span class="block text-xs text-[var(--muted)] mb-1">{isZh ? "微信" : "WeChat"}</span>
+                  <button
+                    type="button"
+                    data-copy-text={profile.wechatId}
+                    class="link-line font-semibold text-[var(--ink)] cursor-pointer"
+                  >
+                    <span class="copy-default">{profile.wechatId}</span>
+                    <span class="copy-done text-[var(--band-accent)]">{isZh ? "已复制 ✓" : "Copied ✓"}</span>
+                  </button>
+                </div>
+              )}
+              {profile.bookingUrl && (
+                <div class="pt-1">
+                  <a
+                    href={profile.bookingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="studio-btn studio-btn--sm w-full"
+                  >
+                    <span>{isZh ? "预约 30 分钟沟通 ↗" : "Book a 30-min call ↗"}</span>
+                  </a>
+                </div>
+              )}
+              <div class="pt-3 border-t border-[var(--line)] font-mono-label text-[11px] text-[var(--muted)] flex items-center justify-between">
+                <span>{isZh ? profile.locationZh : profile.locationEn}</span>
+                <span class="text-[var(--ink)] tabular-nums" data-studio-clock data-timezone={profile.timezone}>
+                  --:--:--
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <a
+            href={localePath(locale, "/")}
+            class="block text-center font-mono-label text-xs text-[var(--muted)] hover:text-[var(--ink)] transition-colors"
+          >
+            ← {isZh ? "返回首页" : "Back to home"}
+          </a>
+        </aside>
+      </div>
+    </div>
+  </section>
+</StudioLayout>

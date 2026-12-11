@@ -1,0 +1,405 @@
+---
+export const prerender = false;
+
+import { getCollection, render } from "astro:content";
+import StudioLayout from "../../../layouts/StudioLayout.astro";
+import { fromUrlLocale, localePath, pickText } from "../../../lib/i18n";
+import { getSiteSettings } from "../../../lib/server/settings";
+import {
+  publishedProductBySlug,
+  renderProductMarkdown,
+} from "../../../lib/server/products";
+import { getVisibleProjects } from "../../../data/content-queries";
+
+const locale = fromUrlLocale(Astro.params.lang);
+if (!locale) {
+  return new Response("Not Found", {
+    status: 404,
+    headers: { "Content-Type": "text/plain; charset=utf-8", "X-Astro-Reroute": "no" },
+  });
+}
+
+const isZh = locale === "zh-CN";
+const settings = Astro.locals.siteSettings ?? getSiteSettings();
+const slug = Astro.params.slug || "";
+
+const stored = publishedProductBySlug(slug);
+const legacy = (await getCollection("projects")).find(
+  (entry) => entry.id === slug && entry.data.draft !== true,
+);
+
+if (!stored && !legacy) {
+  Astro.response.status = 404;
+  Astro.response.headers.set("X-Astro-Reroute", "no");
+}
+if (stored && legacy) throw new Error("Product source conflict");
+
+const legacyRendered = legacy ? await render(legacy) : null;
+const LegacyContent = legacyRendered?.Content;
+const storedRendered = stored
+  ? await renderProductMarkdown(stored.revision.data, stored.product.id)
+  : null;
+
+const resolveUrl = (media: unknown): string | null => {
+  if (!media) return null;
+  if (typeof media === "string") return media;
+  if (typeof media === "object" && "src" in media) return String((media as { src: unknown }).src || "");
+  return null;
+};
+
+const entry = stored
+  ? {
+      id: stored.product.slug,
+      title: pickText(locale, stored.revision.data.title, stored.revision.data.title_en),
+      description: pickText(
+        locale,
+        stored.revision.data.description,
+        stored.revision.data.description_en,
+      ),
+      publishDate: new Date(stored.revision.data.publishDate),
+      updatedAt: stored.revision.created_at.slice(0, 10),
+      status: pickText(locale, stored.revision.data.status || "已发布", stored.revision.data.status_en || "Live"),
+      tags: isZh
+        ? stored.revision.data.tags ?? []
+        : (stored.revision.data.tags_en?.length ? stored.revision.data.tags_en : stored.revision.data.tags) ?? [],
+      cover: stored.revision.data.cover ? `/media/${stored.revision.data.cover}` : null,
+      gallery: (stored.revision.data.gallery ?? []).map((id) => `/media/${id}`),
+      externalUrl: stored.revision.data.externalUrl || undefined,
+      repoUrl: stored.revision.data.repoUrl || undefined,
+      role: pickText(locale, stored.revision.data.role, stored.revision.data.role_en),
+      client: pickText(locale, stored.revision.data.client, stored.revision.data.client_en),
+      timeline: pickText(locale, stored.revision.data.timeline, stored.revision.data.timeline_en),
+      outcome: pickText(locale, stored.revision.data.outcome, stored.revision.data.outcome_en),
+      techStack: stored.revision.data.techStack ?? [],
+      bodyHtml:
+        !isZh && storedRendered?.html_en?.trim()
+          ? storedRendered.html_en
+          : storedRendered?.html || "",
+    }
+  : legacy
+    ? {
+        id: legacy.id,
+        title: pickText(locale, legacy.data.title, legacy.data.title_en),
+        description: pickText(locale, legacy.data.description, legacy.data.description_en),
+        publishDate: legacy.data.publishDate,
+        updatedAt: legacy.data.publishDate.toISOString().slice(0, 10),
+        status: pickText(locale, legacy.data.status || "已发布", legacy.data.status_en || "Live"),
+        tags: isZh
+          ? legacy.data.tags ?? []
+          : (legacy.data.tags_en?.length ? legacy.data.tags_en : legacy.data.tags) ?? [],
+        cover: resolveUrl(legacy.data.cover),
+        gallery: (legacy.data.gallery ?? []).map(resolveUrl).filter(Boolean) as string[],
+        externalUrl: legacy.data.externalUrl || undefined,
+        repoUrl: undefined,
+        role: "",
+        client: "",
+        timeline: "",
+        outcome: "",
+        techStack: [] as string[],
+        bodyHtml: "",
+      }
+    : null;
+
+const allProjects = entry ? await getVisibleProjects() : [];
+const curIdx = entry ? allProjects.findIndex((p) => p.id === entry.id) : -1;
+const nextProject =
+  allProjects.length > 1 && curIdx >= 0
+    ? allProjects[(curIdx + 1) % allProjects.length]
+    : null;
+
+const siteOrigin = Astro.site ?? new URL(Astro.url.origin);
+const jsonLd = entry
+  ? {
+      "@context": "https://schema.org",
+      "@type": "CreativeWork",
+      name: entry.title,
+      description: entry.description,
+      datePublished: entry.publishDate.toISOString().slice(0, 10),
+      dateModified: entry.updatedAt,
+      inLanguage: locale,
+      url: new URL(localePath(locale, `/work/${encodeURIComponent(entry.id)}`), siteOrigin).href,
+      author: {
+        "@type": "Person",
+        name: settings.profile.brandEn,
+      },
+      ...(entry.cover ? { image: new URL(entry.cover, siteOrigin).href } : {}),
+    }
+  : undefined;
+
+const detailsRows = entry
+  ? [
+      {
+        label: isZh ? "状态" : "Status",
+        value: entry.status,
+      },
+      {
+        label: isZh ? "发布日期" : "Date",
+        value: entry.publishDate.toISOString().slice(0, 10),
+      },
+      entry.client
+        ? { label: isZh ? "客户 / 类型" : "Client / Type", value: entry.client }
+        : null,
+      entry.role
+        ? { label: isZh ? "负责角色" : "Role", value: entry.role }
+        : null,
+      entry.timeline
+        ? { label: isZh ? "周期" : "Timeline", value: entry.timeline }
+        : null,
+      entry.techStack.length > 0
+        ? { label: isZh ? "技术栈" : "Stack", value: entry.techStack.join(" · ") }
+        : null,
+    ].filter(Boolean) as Array<{ label: string; value: string }>
+  : [];
+---
+
+<StudioLayout
+  title={entry ? entry.title : isZh ? "作品不存在" : "Project not found"}
+  description={
+    entry
+      ? entry.description
+      : isZh
+        ? "该作品未发布或已下线。"
+        : "This project is unavailable."
+  }
+  locale={locale}
+  settings={settings}
+  ogImage={entry?.cover || undefined}
+  noindex={!entry}
+  jsonLd={jsonLd}
+>
+  {entry ? (
+    <>
+      <article class="band-light surface-textured pt-28 sm:pt-36 pb-28 sm:pb-36">
+        <div class="studio-wrap">
+          <a
+            href={localePath(locale, "/work")}
+            class="link-line font-mono-label text-xs text-[var(--muted)] hover:text-[var(--ink)] mb-8 inline-flex"
+          >
+            ← {isZh ? "返回作品集" : "BACK TO WORK"}
+          </a>
+
+          <!-- Hero Heading -->
+          <header class="max-w-4xl space-y-5 mb-10 sm:mb-14" data-shared-landing>
+            <div class="flex flex-wrap items-center gap-3 font-mono-label text-xs text-[var(--muted)]">
+              <span class="text-[var(--band-accent)]">
+                / {entry.publishDate.toISOString().slice(0, 4)}
+              </span>
+              <span>· ({entry.status})</span>
+              {entry.tags.map((tag) => (
+                <span class="px-2.5 py-0.5 rounded-full border border-[var(--line)] bg-[var(--surface)] text-[10.5px]">
+                  {tag}
+                </span>
+              ))}
+            </div>
+
+            <h1 class="display-hero">
+              {entry.title}
+              <span class="dot-accent">.</span>
+            </h1>
+
+            <p class="text-lg sm:text-xl text-[var(--muted)] leading-relaxed max-w-3xl">
+              {entry.description}
+            </p>
+          </header>
+
+          <!-- Shared-element Hero Visual -->
+          {entry.cover && (
+            <figure
+              data-shared={`work-${entry.id}`}
+              class="rounded-3xl overflow-hidden border border-[var(--line)] bg-[var(--surface-alt)] mb-12 sm:mb-16"
+            >
+              <img
+                src={entry.cover}
+                alt={entry.title}
+                class="w-full max-h-[720px] object-cover block"
+              />
+            </figure>
+          )}
+
+          <!-- Outcome highlight if present -->
+          {entry.outcome && (
+            <div class="rounded-2xl border border-[var(--band-accent)]/40 bg-[var(--surface)] px-6 py-5 mb-12 flex flex-col sm:flex-row sm:items-center gap-3">
+              <span class="font-mono-label text-xs text-[var(--band-accent)] shrink-0">
+                / {isZh ? "核心成果" : "OUTCOME"}
+              </span>
+              <p class="font-display font-semibold text-lg text-[var(--ink)]">
+                {entry.outcome}
+              </p>
+            </div>
+          )}
+
+          <!-- Details metadata table over crisp dotted/hairline dividers -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+            <aside class="lg:col-span-4 lg:sticky lg:top-28 space-y-6">
+              <div class="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6">
+                <p class="font-mono-label text-xs text-[var(--band-accent)] mb-4">
+                  / {isZh ? "项目信息 · DETAILS" : "DETAILS"}
+                </p>
+                <dl class="divide-y divide-dashed divide-[var(--line)] text-sm">
+                  {detailsRows.map((row) => (
+                    <div class="py-3 flex justify-between gap-4">
+                      <dt class="text-[var(--muted)] shrink-0">{row.label}</dt>
+                      <dd class="font-medium text-right text-[var(--ink)]">{row.value}</dd>
+                    </div>
+                  ))}
+                  {entry.externalUrl && (
+                    <div class="py-3 flex justify-between gap-4">
+                      <dt class="text-[var(--muted)]">{isZh ? "在线访问" : "Live"}</dt>
+                      <dd>
+                        <a
+                          href={entry.externalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="link-line font-semibold text-[var(--band-accent)]"
+                        >
+                          {isZh ? "打开站点 ↗" : "Visit site ↗"}
+                        </a>
+                      </dd>
+                    </div>
+                  )}
+                  {entry.repoUrl && (
+                    <div class="py-3 flex justify-between gap-4">
+                      <dt class="text-[var(--muted)]">{isZh ? "源代码" : "Source"}</dt>
+                      <dd>
+                        <a
+                          href={entry.repoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="link-line font-semibold text-[var(--ink)]"
+                        >
+                          GitHub ↗
+                        </a>
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </div>
+
+              {settings.modules.contact && (
+                <div class="rounded-2xl border border-[var(--line)] bg-[var(--surface-alt)] p-5 space-y-3">
+                  <p class="text-sm font-semibold text-[var(--ink)]">
+                    {isZh ? "需要类似的产品或定制方案？" : "Building something similar?"}
+                  </p>
+                  <p class="text-xs text-[var(--muted)] leading-relaxed">
+                    {isZh
+                      ? "聊聊你的业务背景与目标，通常 24 小时内回复。"
+                      : "Share your goals and timeline — usually replies within 24 hours."}
+                  </p>
+                  <a
+                    href={`${localePath(locale, "/contact")}?scope=fullstack`}
+                    class="studio-btn studio-btn--solid studio-btn--sm w-full"
+                  >
+                    <span>{isZh ? "咨询同类合作 →" : "Discuss a project →"}</span>
+                  </a>
+                </div>
+              )}
+            </aside>
+
+            <div class="lg:col-span-8 space-y-12">
+              <div class="studio-prose">
+                {LegacyContent ? (
+                  <LegacyContent />
+                ) : (
+                  <div set:html={entry.bodyHtml} />
+                )}
+              </div>
+
+              {entry.gallery.length > 0 && (
+                <section class="space-y-4 pt-8 border-t border-[var(--line)]">
+                  <p class="font-mono-label text-xs text-[var(--muted)]">
+                    <span class="slash">/</span>
+                    {isZh ? "界面与过程截图" : "GALLERY"}
+                  </p>
+                  <div class="grid grid-cols-1 gap-5">
+                    {entry.gallery.map((imgUrl, i) => (
+                      <figure class="rounded-2xl overflow-hidden border border-[var(--line)] bg-[var(--surface-alt)]">
+                        <img
+                          src={imgUrl}
+                          alt={`${entry.title} — ${i + 1}`}
+                          loading="lazy"
+                          class="w-full h-auto block"
+                        />
+                      </figure>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
+          </div>
+
+          <!-- Next project continuity block -->
+          {nextProject && (
+            <div class="mt-20 pt-12 border-t border-[var(--line)]">
+              <a
+                href={localePath(locale, `/work/${encodeURIComponent(nextProject.id)}`)}
+                data-cursor={isZh ? "下一个" : "NEXT"}
+                class="group rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-7 sm:p-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-[var(--band-accent)] transition-colors"
+              >
+                <div class="space-y-1.5">
+                  <p class="font-mono-label text-xs text-[var(--band-accent)]">
+                    / {isZh ? "继续浏览 · 下一个作品" : "NEXT PROJECT"}
+                  </p>
+                  <p class="font-display font-bold text-2xl sm:text-4xl tracking-tight text-[var(--ink)]">
+                    {pickText(locale, nextProject.data.title, nextProject.data.title_en)}
+                  </p>
+                </div>
+                <span class="text-2xl text-[var(--muted)] group-hover:text-[var(--band-accent)] group-hover:translate-x-1.5 transition-all">
+                  →
+                </span>
+              </a>
+            </div>
+          )}
+        </div>
+      </article>
+
+      <!-- Signature inverted-radius sticky bottom dock -->
+      <div class="notched-dock" role="region" aria-label={isZh ? "作品快捷操作栏" : "Project quick actions"}>
+        <span class="hidden sm:inline font-display font-semibold text-xs px-2.5 truncate max-w-[180px] text-white/90">
+          {entry.title}
+        </span>
+        {entry.externalUrl && (
+          <a
+            href={entry.externalUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="px-3.5 py-1.5 rounded-full border border-white/20 text-xs font-medium text-white hover:border-[var(--accent)] transition-colors"
+          >
+            {isZh ? "预览 ↗" : "Preview ↗"}
+          </a>
+        )}
+        {entry.repoUrl && (
+          <a
+            href={entry.repoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="px-3.5 py-1.5 rounded-full border border-white/20 text-xs font-medium text-white hover:border-[var(--accent)] transition-colors"
+          >
+            GitHub
+          </a>
+        )}
+        {settings.modules.contact && (
+          <a
+            href={`${localePath(locale, "/contact")}?scope=fullstack`}
+            class="px-4 py-1.5 rounded-full text-xs font-semibold transition-opacity hover:opacity-90"
+            style="background: var(--accent); color: var(--accent-on);"
+          >
+            {isZh ? "咨询同类项目" : "Inquire"}
+          </a>
+        )}
+      </div>
+    </>
+  ) : (
+    <section class="band-light surface-textured pt-40 pb-28 min-h-[65vh]">
+      <div class="studio-wrap max-w-xl text-center space-y-5">
+        <p class="font-mono-label text-[var(--band-accent)]">/ 404</p>
+        <h1 class="display-section">{isZh ? "产品不存在" : "Project not found"}</h1>
+        <p class="text-sm text-[var(--muted)]">
+          {isZh ? "该作品未发布或已下线。" : "This project has not been published or was removed."}
+        </p>
+        <a href={localePath(locale, "/work")} class="studio-btn studio-btn--solid studio-btn--sm">
+          <span>{isZh ? "返回作品集" : "Back to work"}</span>
+        </a>
+      </div>
+    </section>
+  )}
+</StudioLayout>

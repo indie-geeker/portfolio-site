@@ -1,0 +1,181 @@
+---
+import { ClientRouter } from "astro:transitions";
+import Analytics from "./functions/Analytics.astro";
+import type { Locale } from "../lib/i18n";
+import { localePath, stripLocalePrefix } from "../lib/i18n";
+import type { SiteSettings } from "../lib/content/settings";
+import { resolveThemeTokens } from "../lib/content/settings";
+
+interface Props {
+  title: string;
+  description: string;
+  locale: Locale;
+  settings: SiteSettings;
+  keywords?: string;
+  ogImage?: string;
+  ogType?: "website" | "article";
+  publishedTime?: string;
+  modifiedTime?: string;
+  noindex?: boolean;
+  jsonLd?: Record<string, unknown> | Array<Record<string, unknown>>;
+}
+
+const {
+  title,
+  description,
+  locale,
+  settings,
+  keywords,
+  ogImage,
+  ogType = "website",
+  publishedTime,
+  modifiedTime,
+  noindex = false,
+  jsonLd,
+} = Astro.props;
+
+const siteOrigin = Astro.site ?? new URL(Astro.url.origin);
+const subPath = stripLocalePrefix(Astro.url.pathname);
+const canonicalUrl = new URL(localePath(locale, subPath), siteOrigin).href;
+const zhUrl = new URL(localePath("zh-CN", subPath), siteOrigin).href;
+const enUrl = new URL(localePath("en", subPath), siteOrigin).href;
+
+const brandName =
+  locale === "zh-CN" ? settings.profile.brandZh : settings.profile.brandEn;
+const fullTitle = title.includes(brandName) ? title : `${title} — ${brandName}`;
+
+const defaultOgParams = new URLSearchParams({
+  title: title.slice(0, 80),
+  sub: (
+    locale === "zh-CN"
+      ? settings.profile.heroEyebrowZh
+      : settings.profile.heroEyebrowEn
+  ).slice(0, 70),
+  lang: locale === "zh-CN" ? "zh" : "en",
+});
+const resolvedOgImage = ogImage
+  ? new URL(ogImage, siteOrigin).href
+  : new URL(`/og/card.png?${defaultOgParams.toString()}`, siteOrigin).href;
+
+const tokens = resolveThemeTokens(settings.theme);
+const themeColor = settings.theme.mode === "dark" ? tokens.dark : tokens.paper;
+
+const ldList = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
+const safeJsonLd = (obj: Record<string, unknown>) =>
+  JSON.stringify(obj).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+---
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="generator" content={Astro.generator} />
+<meta name="theme-color" content={themeColor} />
+<title>{fullTitle}</title>
+<meta name="description" content={description} />
+{keywords && <meta name="keywords" content={keywords} />}
+{noindex ? (
+  <meta name="robots" content="noindex, nofollow" />
+) : (
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+)}
+
+<!-- Canonical & reciprocal bilingual hreflang for SEO -->
+<link rel="canonical" href={canonicalUrl} />
+<link rel="alternate" hreflang="zh-CN" href={zhUrl} />
+<link rel="alternate" hreflang="en" href={enUrl} />
+<link rel="alternate" hreflang="x-default" href={enUrl} />
+<link rel="alternate" type="application/rss+xml" title={`${brandName} RSS`} href={new URL("/rss.xml", siteOrigin).href} />
+
+<!-- Open Graph / Social Sharing -->
+<meta property="og:site_name" content={brandName} />
+<meta property="og:type" content={ogType} />
+<meta property="og:locale" content={locale === "zh-CN" ? "zh_CN" : "en_US"} />
+<meta property="og:locale:alternate" content={locale === "zh-CN" ? "en_US" : "zh_CN"} />
+<meta property="og:url" content={canonicalUrl} />
+<meta property="og:title" content={fullTitle} />
+<meta property="og:description" content={description} />
+<meta property="og:image" content={resolvedOgImage} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+{publishedTime && <meta property="article:published_time" content={publishedTime} />}
+{modifiedTime && <meta property="article:modified_time" content={modifiedTime} />}
+
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content={fullTitle} />
+<meta name="twitter:description" content={description} />
+<meta name="twitter:image" content={resolvedOgImage} />
+
+<!-- Favicons -->
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="icon" type="image/png" href="/favicon.png" />
+
+<!-- Typography (non-render-blocking so slow/blocked font CDNs never stall load) -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  id="studio-gfonts"
+  rel="stylesheet"
+  href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap"
+  media="print"
+/>
+<noscript>
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap"
+  />
+</noscript>
+
+{ldList.map((schema) => (
+  <script type="application/ld+json" set:html={safeJsonLd(schema)} />
+))}
+
+<!-- Apply visitor theme & motion preference synchronously before paint to prevent flicker -->
+<script
+  is:inline
+  define:vars={{
+    defaultMode: settings.theme.mode,
+    allowOverride: settings.theme.allowVisitorThemeToggle,
+  }}
+>
+  (() => {
+    const root = document.documentElement;
+    // Lets CSS hide [data-reveal] content only when the motion script can reveal it.
+    root.classList.add("js");
+    root.dataset.defaultThemeMode = defaultMode;
+    try {
+      const savedMode = allowOverride
+        ? localStorage.getItem("studio-theme-override")
+        : null;
+      if (savedMode === "editorial" || savedMode === "light" || savedMode === "dark") {
+        root.dataset.themeMode = savedMode;
+      } else {
+        root.dataset.themeMode = defaultMode;
+      }
+      const savedMotion = localStorage.getItem("studio-motion");
+      if (savedMotion === "full" || savedMotion === "reduced") {
+        root.dataset.motion = savedMotion;
+      } else if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        root.dataset.motion = "reduced";
+      } else {
+        root.dataset.motion = "full";
+      }
+      if (
+        root.dataset.motion === "reduced" ||
+        sessionStorage.getItem("studio-intro-seen") === "1"
+      ) {
+        root.classList.add("skip-intro");
+      }
+    } catch {
+      root.dataset.themeMode = defaultMode;
+      root.classList.add("skip-intro");
+    }
+    const gf = document.getElementById("studio-gfonts");
+    if (gf) {
+      gf.addEventListener("load", () => {
+        gf.setAttribute("media", "all");
+      });
+    }
+  })();
+</script>
+
+<ClientRouter />
+<Analytics />

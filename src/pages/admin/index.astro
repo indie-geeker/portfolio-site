@@ -1,0 +1,642 @@
+---
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import { listArticles } from "../../lib/server/articles";
+import { listProducts } from "../../lib/server/products";
+import { listInquiries, listSubscribers } from "../../lib/server/leads";
+import { getSiteSettings } from "../../lib/server/settings";
+import { MODULE_META, getPreset } from "../../lib/content/settings";
+import { notificationChannels } from "../../lib/server/notify";
+
+export const prerender = false;
+
+const articles = listArticles();
+const products = listProducts();
+const inquiries = listInquiries();
+const subscribers = listSubscribers();
+const settings = getSiteSettings();
+const preset = getPreset(settings.theme.preset);
+
+const isPending = (status: string) => status === "草稿" || status === "有未发布修改";
+const articleLive = articles.filter((a) => a.status === "已发布").length;
+const productLive = products.filter((p) => p.status === "已发布").length;
+const unread = inquiries.filter((i) => !i.read_at && i.status !== "archived");
+const openInquiries = inquiries.filter((i) => i.status !== "archived");
+const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+const subscribersThisWeek = subscribers.filter(
+  (s) => new Date(s.created_at).getTime() >= weekAgo,
+).length;
+
+const drafts = [
+  ...articles
+    .filter((a) => isPending(a.status))
+    .map((a) => ({
+      kind: "文章",
+      title: a.revision.data.title || "未命名草稿",
+      status: a.status,
+      at: a.revision.created_at,
+      href: `/admin/articles/${a.id}`,
+    })),
+  ...products
+    .filter((p) => isPending(p.status))
+    .map((p) => ({
+      kind: "产品",
+      title: p.revision.data.title || "未命名产品",
+      status: p.status,
+      at: p.revision.created_at,
+      href: `/admin/products/${p.id}`,
+    })),
+]
+  .sort((a, b) => b.at.localeCompare(a.at))
+  .slice(0, 5);
+
+type Activity = {
+  kind: "article" | "product" | "inquiry" | "subscriber";
+  label: string;
+  title: string;
+  detail: string;
+  at: string;
+  href: string;
+};
+const activity: Activity[] = [
+  ...articles.map((a) => ({
+    kind: "article" as const,
+    label: "文章",
+    title: a.revision.data.title || "未命名草稿",
+    detail: a.status === "已发布" ? "已发布" : a.status === "有未发布修改" ? "修改待发布" : "编辑草稿",
+    at: a.revision.created_at,
+    href: `/admin/articles/${a.id}`,
+  })),
+  ...products.map((p) => ({
+    kind: "product" as const,
+    label: "产品",
+    title: p.revision.data.title || "未命名产品",
+    detail: p.status === "已发布" ? "已发布" : p.status === "有未发布修改" ? "修改待发布" : "编辑草稿",
+    at: p.revision.created_at,
+    href: `/admin/products/${p.id}`,
+  })),
+  ...inquiries.map((i) => ({
+    kind: "inquiry" as const,
+    label: "询盘",
+    title: `${i.name}${i.company ? ` · ${i.company}` : ""}`,
+    detail: "提交了合作询盘",
+    at: i.created_at,
+    href: `/admin/leads?id=${i.id}`,
+  })),
+  ...subscribers.slice(0, 20).map((s) => ({
+    kind: "subscriber" as const,
+    label: "订阅",
+    title: s.email,
+    detail: `订阅了更新 · ${s.source}`,
+    at: s.created_at,
+    href: "/admin/leads?tab=subscribers",
+  })),
+]
+  .filter((item) => item.at)
+  .sort((a, b) => b.at.localeCompare(a.at))
+  .slice(0, 10);
+
+const notifyOn = notificationChannels().length > 0;
+const enabledModules = MODULE_META.filter((m) => settings.modules[m.key]).length;
+
+const SCOPE_LABELS: Record<string, string> = {
+  fullstack: "全栈开发",
+  "custom-software": "软件定制",
+  advisory: "技术顾问",
+  "remote-role": "远程岗位",
+  website: "官网 / 展示站",
+  other: "其他合作",
+};
+
+const summaryParts = [
+  unread.length ? `${unread.length} 条未读询盘` : "",
+  drafts.length ? `${drafts.length} 项草稿待发布` : "",
+].filter(Boolean);
+---
+
+<AdminLayout title="概览">
+  <div class="topline dash-head">
+    <div>
+      <p class="page-kicker">Overview · <span data-today></span></p>
+      <h1><span data-greeting>你好</span>，{settings.profile.brandZh}</h1>
+      <p class="muted">
+        {summaryParts.length
+          ? `今天有 ${summaryParts.join("、")}。`
+          : "一切就绪：没有未读询盘，也没有待发布的草稿。"}
+      </p>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn-pill" data-create="products">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        新建产品
+      </button>
+      <button type="button" class="primary btn-pill" data-create="articles">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        新建文章
+      </button>
+    </div>
+  </div>
+
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
+
+  <div class="stats-grid" aria-label="内容概览">
+    <a class="stat-card" href="/admin/articles">
+      <div class="stat-card__top">
+        <span class="stat-card__label"><span class="stat-card__dot stat-card__dot--accent"></span>文章</span>
+        <span class="stat-card__hint">{articleLive} live</span>
+      </div>
+      <div class="stat-card__bottom">
+        <strong class="stat-card__value">{articles.length}</strong>
+        <span class="stat-card__hint">{articles.length - articleLive} 草稿</span>
+      </div>
+    </a>
+    <a class="stat-card" href="/admin/products">
+      <div class="stat-card__top">
+        <span class="stat-card__label"><span class="stat-card__dot stat-card__dot--live"></span>产品</span>
+        <span class="stat-card__hint">{productLive} live</span>
+      </div>
+      <div class="stat-card__bottom">
+        <strong class="stat-card__value">{products.length}</strong>
+        <span class="stat-card__hint">{products.length - productLive} 草稿</span>
+      </div>
+    </a>
+    <a class="stat-card" href="/admin/leads">
+      <div class="stat-card__top">
+        <span class="stat-card__label"><span class="stat-card__dot stat-card__dot--warn"></span>未读询盘</span>
+        <span class="stat-card__hint">{openInquiries.length} open</span>
+      </div>
+      <div class="stat-card__bottom">
+        <strong class:list={["stat-card__value", { "is-hot": unread.length > 0 }]}>{unread.length}</strong>
+        <span class="stat-card__hint">共 {inquiries.length}</span>
+      </div>
+    </a>
+    <a class="stat-card" href="/admin/leads?tab=subscribers">
+      <div class="stat-card__top">
+        <span class="stat-card__label"><span class="stat-card__dot"></span>订阅者</span>
+        <span class="stat-card__hint">+{subscribersThisWeek} / 7d</span>
+      </div>
+      <div class="stat-card__bottom">
+        <strong class="stat-card__value">{subscribers.length}</strong>
+        <span class="stat-card__hint">Newsletter</span>
+      </div>
+    </a>
+  </div>
+
+  <div class="dash-grid">
+    <section class="panel dash-activity">
+      <div class="panel-header">
+        <div>
+          <p class="panel-eyebrow">(01) Activity</p>
+          <h2>最近动态</h2>
+        </div>
+      </div>
+      {activity.length === 0 ? (
+        <div class="empty-state">
+          <p class="empty-state__title">还没有任何动态</p>
+          <p class="muted">写下第一篇文章或发布一个产品，这里会按时间记录站点的每一次变化。</p>
+        </div>
+      ) : (
+        <ol class="timeline">
+          {activity.map((item) => (
+            <li class="timeline__item" data-kind={item.kind}>
+              <span class="timeline__time" data-time={item.at}>
+                {item.at.slice(5, 16).replace("T", " ")}
+              </span>
+              <span class="timeline__dot" aria-hidden="true"></span>
+              <a class="timeline__body" href={item.href}>
+                <span class="timeline__label">{item.label}</span>
+                <strong>{item.title}</strong>
+                <small>{item.detail}</small>
+              </a>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+
+    <div class="dash-side">
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <p class="panel-eyebrow">(02) Inbox</p>
+            <h2>
+              待处理询盘
+              {unread.length > 0 && <span class="badge badge--accent">{unread.length} 未读</span>}
+            </h2>
+          </div>
+          <a class="button mini-btn" href="/admin/leads">收件箱 →</a>
+        </div>
+        {!notifyOn && (
+          <a class="dash-notify-off" href="/admin/leads">新询盘提醒未开启 · 查看配置方法 →</a>
+        )}
+        {openInquiries.length === 0 ? (
+          <p class="muted dash-empty">暂无待处理的询盘。</p>
+        ) : (
+          <ul class="dash-list">
+            {openInquiries.slice(0, 4).map((inq) => (
+              <li>
+                <a href={`/admin/leads?id=${inq.id}`} class:list={["dash-lead", { "is-unread": !inq.read_at }]}>
+                  <span class="dash-lead__head">
+                    <strong>{inq.name}</strong>
+                    <span class="dash-lead__time" data-time={inq.created_at}>
+                      {inq.created_at.slice(5, 10)}
+                    </span>
+                  </span>
+                  <span class="dash-lead__scopes">
+                    {inq.scopes.map((s) => SCOPE_LABELS[s] || s).join(" · ")}
+                  </span>
+                  <span class="dash-lead__excerpt">{inq.message}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <p class="panel-eyebrow">(03) Drafts</p>
+            <h2>待发布草稿</h2>
+          </div>
+        </div>
+        {drafts.length === 0 ? (
+          <p class="muted dash-empty">没有待发布的内容，全部已上线。</p>
+        ) : (
+          <ul class="dash-list">
+            {drafts.map((d) => (
+              <li>
+                <a href={d.href} class="dash-draft">
+                  <span class="badge">{d.kind}</span>
+                  <strong>{d.title}</strong>
+                  <span class="status-pill" data-status={d.status}>{d.status}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <a class="panel dash-theme band-dark" href="/admin/settings">
+        <p class="panel-eyebrow">(04) Live site</p>
+        <strong class="dash-theme__title">
+          <span class="slash">/</span>{preset.labelZh.split(" · ")[0]}<span class="dot-accent">.</span>
+        </strong>
+        <span class="dash-theme__meta">
+          {enabledModules}/{MODULE_META.length} 模块启用 · {settings.theme.mode} · {settings.theme.surface}
+        </span>
+        <span class="dash-theme__cta">调整外观与模块 →</span>
+      </a>
+    </div>
+  </div>
+</AdminLayout>
+
+<script>
+  import { api, notice } from "../../scripts/admin-client";
+
+  const hour = new Date().getHours();
+  const greeting = hour < 5 ? "夜深了" : hour < 12 ? "早上好" : hour < 18 ? "下午好" : "晚上好";
+  const greetEl = document.querySelector("[data-greeting]");
+  if (greetEl) greetEl.textContent = greeting;
+  const today = document.querySelector("[data-today]");
+  if (today)
+    today.textContent = new Intl.DateTimeFormat("zh-CN", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      weekday: "short",
+    }).format(new Date());
+
+  // Relative, local-time stamps ("3 小时前") for activity and inbox items
+  const rtf = new Intl.RelativeTimeFormat("zh-CN", { numeric: "auto" });
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [
+    ["day", 86_400_000],
+    ["hour", 3_600_000],
+    ["minute", 60_000],
+  ];
+  document.querySelectorAll<HTMLElement>("[data-time]").forEach((el) => {
+    const t = new Date(el.dataset.time || "").getTime();
+    if (Number.isNaN(t)) return;
+    const diff = t - Date.now();
+    el.title = new Date(t).toLocaleString("zh-CN");
+    if (Math.abs(diff) > 14 * 86_400_000) {
+      el.textContent = new Date(t).toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" });
+      return;
+    }
+    for (const [unit, ms] of units) {
+      if (Math.abs(diff) >= ms || unit === "minute") {
+        el.textContent = Math.abs(diff) < 60_000 ? "刚刚" : rtf.format(Math.round(diff / ms), unit);
+        break;
+      }
+    }
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-create]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const kind = btn.dataset.create!;
+      btn.disabled = true;
+      try {
+        const created = await api(`/${kind}`, { method: "POST", body: "{}" });
+        location.href = `/admin/${kind}/${created.id}`;
+      } catch (e) {
+        notice((e as Error).message, true);
+        btn.disabled = false;
+      }
+    });
+  });
+</script>
+
+<style>
+  .dash-head h1 {
+    font-size: clamp(2.1rem, 4vw, 3.2rem);
+  }
+
+  .stat-card__value.is-hot {
+    color: var(--accent);
+  }
+
+  /* Both columns share one height: the shorter side stretches to match. */
+  .dash-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 18px;
+    align-items: stretch;
+  }
+
+  .dash-activity {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Only the empty state grows; the timeline rule stops at the last entry. */
+  .dash-activity > .empty-state {
+    flex: 1;
+  }
+
+  .dash-side {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  /* The drafts panel absorbs any spare height, keeping the theme card at the bottom edge. */
+  .dash-side > .panel:nth-child(2) {
+    flex: 1;
+  }
+
+  .dash-side .panel + .panel {
+    margin-top: 0;
+  }
+
+  .dash-notify-off {
+    display: block;
+    margin: -4px 0 12px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    color: var(--warn-ink);
+  }
+
+  .dash-empty {
+    margin: 0;
+    font-size: 13.5px;
+  }
+
+  .timeline {
+    position: relative;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .timeline::before {
+    content: "";
+    position: absolute;
+    left: 96px;
+    top: 8px;
+    bottom: 8px;
+    width: 1px;
+    background: var(--border);
+  }
+
+  .timeline__item {
+    display: grid;
+    grid-template-columns: 82px 28px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .timeline__time {
+    padding-top: 12px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .timeline__dot {
+    position: relative;
+    z-index: 1;
+    justify-self: center;
+    width: 9px;
+    height: 9px;
+    margin-top: 16px;
+    border: 2px solid var(--paper);
+    border-radius: 50%;
+    background: var(--muted-light);
+    box-shadow: 0 0 0 1px var(--border);
+  }
+
+  .timeline__item[data-kind="inquiry"] .timeline__dot {
+    background: var(--accent);
+  }
+
+  .timeline__item[data-kind="subscriber"] .timeline__dot {
+    background: var(--live-dot);
+  }
+
+  .timeline__body {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 10px;
+    row-gap: 2px;
+    align-items: baseline;
+    padding: 8px 12px;
+    border-radius: 12px;
+    color: var(--ink);
+    transition: background-color 0.25s var(--ease-expo);
+  }
+
+  .timeline__body:hover {
+    background: var(--surface-hover);
+    color: var(--ink);
+  }
+
+  .timeline__label {
+    grid-row: span 2;
+    padding-top: 2px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+  }
+
+  .timeline__body strong {
+    overflow: hidden;
+    font-family: var(--font-display);
+    font-size: 14.5px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .timeline__body small {
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  .dash-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0 -10px;
+    padding: 0;
+    list-style: none;
+  }
+
+  .dash-lead,
+  .dash-draft {
+    display: flex;
+    padding: 10px;
+    border-radius: 12px;
+    color: var(--ink);
+    transition: background-color 0.25s var(--ease-expo);
+  }
+
+  .dash-lead:hover,
+  .dash-draft:hover {
+    background: var(--surface-hover);
+    color: var(--ink);
+  }
+
+  .dash-lead {
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .dash-lead__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .dash-lead strong {
+    font-family: var(--font-display);
+    font-size: 14.5px;
+    font-weight: 600;
+  }
+
+  .dash-lead.is-unread strong::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    vertical-align: 2px;
+  }
+
+  .dash-lead__time {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .dash-lead__scopes {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+
+  .dash-lead__excerpt {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--ink-secondary);
+    font-size: 13px;
+    line-height: 1.55;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .dash-draft {
+    align-items: center;
+    gap: 10px;
+  }
+
+  .dash-draft strong {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dash-theme {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border-color: transparent;
+    color: var(--ink);
+    transition: transform 0.35s var(--ease-expo);
+  }
+
+  .dash-theme:hover {
+    color: var(--ink);
+    transform: translateY(-2px);
+  }
+
+  .dash-theme__title {
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+  }
+
+  .dash-theme__meta {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .dash-theme__cta {
+    margin-top: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  @media (max-width: 1080px) {
+    .dash-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .timeline::before {
+      left: 72px;
+    }
+
+    .timeline__item {
+      grid-template-columns: 60px 24px minmax(0, 1fr);
+    }
+  }
+</style>

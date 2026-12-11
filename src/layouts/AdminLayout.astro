@@ -1,0 +1,353 @@
+---
+import "../styles/article.scss";
+import "../styles/admin.css";
+import { getSiteSettings } from "../lib/server/settings";
+import { getPreset, resolveThemeTokens } from "../lib/content/settings";
+import { countUnreadInquiries } from "../lib/server/leads";
+
+interface Props {
+  title: string;
+}
+const { title } = Astro.props;
+const pathname = Astro.url.pathname.replace(/\/$/, "") || "/admin";
+const isLogin = pathname === "/admin/login";
+
+type SectionKey = "dashboard" | "articles" | "products" | "leads" | "settings";
+const section: SectionKey | null = isLogin
+  ? null
+  : pathname.startsWith("/admin/articles")
+    ? "articles"
+    : pathname.startsWith("/admin/products")
+      ? "products"
+      : pathname.startsWith("/admin/leads")
+        ? "leads"
+        : pathname.startsWith("/admin/settings")
+          ? "settings"
+          : "dashboard";
+
+const settings = getSiteSettings();
+const tokens = resolveThemeTokens(settings.theme);
+const preset = getPreset(settings.theme.preset);
+const unreadLeads = isLogin ? 0 : countUnreadInquiries();
+
+// Raw preset tokens; admin.css maps them onto the admin's semantic variables.
+const tokenVars = [
+  `--tk-paper:${tokens.paper}`,
+  `--tk-paper-card:${tokens.paperCard}`,
+  `--tk-paper-subtle:${tokens.paperSubtle}`,
+  `--tk-paper-ink:${tokens.paperInk}`,
+  `--tk-paper-muted:${tokens.paperMuted}`,
+  `--tk-paper-border:${tokens.paperBorder}`,
+  `--tk-dark:${tokens.dark}`,
+  `--tk-dark-card:${tokens.darkCard}`,
+  `--tk-dark-subtle:${tokens.darkSubtle}`,
+  `--tk-dark-ink:${tokens.darkInk}`,
+  `--tk-dark-muted:${tokens.darkMuted}`,
+  `--tk-dark-border:${tokens.darkBorder}`,
+  `--tk-accent:${tokens.accent}`,
+  `--tk-accent-rgb:${tokens.accentRgb}`,
+  `--tk-accent-light:${tokens.accentLight}`,
+  `--tk-accent-light-rgb:${tokens.accentLightRgb}`,
+  `--tk-accent-on:${tokens.accentOn}`,
+].join(";");
+
+const navItems: { key: SectionKey; href: string; label: string; icon: string }[] = [
+  {
+    key: "dashboard",
+    href: "/admin",
+    label: "概览",
+    icon: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+  },
+  {
+    key: "articles",
+    href: "/admin/articles",
+    label: "文章",
+    icon: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+  },
+  {
+    key: "products",
+    href: "/admin/products",
+    label: "产品",
+    icon: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+  },
+  {
+    key: "leads",
+    href: "/admin/leads",
+    label: "询盘",
+    icon: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  },
+  {
+    key: "settings",
+    href: "/admin/settings",
+    label: "设置",
+    icon: '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  },
+];
+const currentLabel = navItems.find((item) => item.key === section)?.label;
+const MODE_LABELS = { editorial: "编辑风章节", light: "全站浅色", dark: "全站深色" } as const;
+---
+
+<!doctype html>
+<html lang="zh-CN" data-surface={settings.theme.surface} style={tokenVars}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>{title} · {settings.profile.brandZh} CMS</title>
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      id="admin-gfonts"
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap"
+      media="print"
+    />
+    <script is:inline>
+      (() => {
+        const root = document.documentElement;
+        try {
+          const stored =
+            localStorage.getItem("admin-theme") || localStorage.getItem("theme");
+          const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+          root.classList.toggle("theme-dark", stored ? stored === "dark" : prefersDark);
+        } catch {
+          // storage may be unavailable in restricted contexts
+        }
+        // Fonts load without blocking first paint (same approach as the public site).
+        const gf = document.getElementById("admin-gfonts");
+        if (gf) {
+          if (gf.sheet) gf.media = "all";
+          else gf.addEventListener("load", () => (gf.media = "all"));
+        }
+      })();
+    </script>
+  </head>
+  <body class:list={["admin-body", { "is-login-page": isLogin }]}>
+    {isLogin ? (
+      <main class="admin-main" id="main-content">
+        <slot />
+      </main>
+    ) : (
+      <div class="admin-shell">
+        <a class="skip-link" href="#main-content">跳到正文</a>
+        <aside class="admin-sidebar band-dark" id="admin-sidebar" aria-label="后台导航">
+          <a href="/admin" class="sidebar-brand">
+            <span class="sidebar-brand__mark">
+              <span class="slash">/</span>{settings.profile.brandEn}<span class="dot-accent">.</span>
+            </span>
+            <span class="sidebar-brand__tag">
+              <span class="live-dot" aria-hidden="true"></span>
+              Content Studio · CMS
+            </span>
+          </a>
+
+          <div>
+            <p class="sidebar-label">Workspace</p>
+            <nav class="section-nav" aria-label="后台栏目">
+              {navItems.map((item, index) => (
+                <a
+                  href={item.href}
+                  class:list={["nav-item", { active: section === item.key }]}
+                  aria-current={section === item.key ? "page" : undefined}
+                >
+                  <span class="nav-item__index" aria-hidden="true">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    set:html={item.icon}
+                  ></svg>
+                  <span class="nav-item__label">{item.label}</span>
+                  {item.key === "leads" && unreadLeads > 0 && (
+                    <span class="nav-count" title={`${unreadLeads} 条未读询盘`}>
+                      {unreadLeads}
+                      <span class="sr-only">条未读</span>
+                    </span>
+                  )}
+                </a>
+              ))}
+            </nav>
+          </div>
+
+          <div class="sidebar-spacer"></div>
+
+          <a href="/admin/settings" class="sidebar-status" title="站点主题设置">
+            <span class="sidebar-status__row">
+              <span class="sidebar-status__meta">Live theme</span>
+              <span class="sidebar-status__swatches" aria-hidden="true">
+                <span style={`background:${tokens.paper}`}></span>
+                <span style={`background:${tokens.dark}`}></span>
+                <span style={`background:${tokens.accent}`}></span>
+              </span>
+            </span>
+            <strong>{preset.labelZh.split(" · ")[0]}</strong>
+            <span class="sidebar-status__meta">
+              {MODE_LABELS[settings.theme.mode]} · {settings.theme.surface}
+            </span>
+          </a>
+
+          <div class="sidebar-tools">
+            <button
+              id="admin-theme-toggle"
+              type="button"
+              class="icon-btn"
+              aria-label="切换浅色或深色后台"
+              title="切换明暗"
+            >
+              <svg class="theme-icon theme-icon--sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2m-7.07-14.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></svg>
+              <svg class="theme-icon theme-icon--moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg>
+            </button>
+            <a
+              href="/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="icon-btn"
+              aria-label="在新标签页查看网站"
+              title="查看网站"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M7 7h10v10" /></svg>
+            </a>
+            <button id="logout" type="button" class="nav-logout">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" x2="9" y1="12" y2="12" /></svg>
+              <span>退出登录</span>
+            </button>
+          </div>
+          <p class="sidebar-foot">SQLite · 发布即生效</p>
+        </aside>
+        <div class="sidebar-scrim" data-sidebar-close aria-hidden="true"></div>
+
+        <div class="admin-content surface-textured">
+          <header class="admin-topbar">
+            <div class="crumbs">
+              <button
+                type="button"
+                class="icon-btn menu-toggle"
+                aria-controls="admin-sidebar"
+                aria-expanded="false"
+                aria-label="打开导航"
+                data-sidebar-toggle
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
+              </button>
+              <span class="slash" aria-hidden="true">/</span>
+              <a href="/admin">CMS</a>
+              {currentLabel && section !== "dashboard" && (
+                <>
+                  <span class="slash" aria-hidden="true">/</span>
+                  <span class="crumbs__current">{currentLabel}</span>
+                </>
+              )}
+            </div>
+            <div class="topbar-right">
+              <span class="topbar-clock" data-admin-clock aria-hidden="true"></span>
+              <a href="/" target="_blank" rel="noopener noreferrer" class="nav-site-link">
+                <span>查看网站</span>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M7 7h10v10" /></svg>
+              </a>
+            </div>
+          </header>
+
+          <main class="admin-main" id="main-content">
+            <slot />
+          </main>
+
+          <footer class="admin-footer">
+            <div class="admin-footer__inner">
+              <span>{settings.profile.footerWordmark || "INDIEGEEKER"} Studio · CMS</span>
+              <span>{settings.profile.locationEn}</span>
+            </div>
+          </footer>
+        </div>
+      </div>
+    )}
+    <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+    <script>
+      import { api, toast } from "../scripts/admin-client";
+
+      const root = document.documentElement;
+
+      // Light / ink theme toggle
+      const themeToggle = document.querySelector<HTMLButtonElement>("#admin-theme-toggle");
+      const syncThemePressed = () =>
+        themeToggle?.setAttribute("aria-pressed", String(root.classList.contains("theme-dark")));
+      syncThemePressed();
+      themeToggle?.addEventListener("click", () => {
+        const nextDark = !root.classList.contains("theme-dark");
+        root.classList.toggle("theme-dark", nextDark);
+        try {
+          localStorage.setItem("admin-theme", nextDark ? "dark" : "light");
+        } catch {
+          // ignore
+        }
+        syncThemePressed();
+      });
+
+      // Mobile drawer
+      const toggle = document.querySelector<HTMLButtonElement>("[data-sidebar-toggle]");
+      const setOpen = (open: boolean) => {
+        document.body.classList.toggle("sidebar-open", open);
+        toggle?.setAttribute("aria-expanded", String(open));
+      };
+      toggle?.addEventListener("click", () =>
+        setOpen(!document.body.classList.contains("sidebar-open")),
+      );
+      document
+        .querySelector("[data-sidebar-close]")
+        ?.addEventListener("click", () => setOpen(false));
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") setOpen(false);
+      });
+
+      // Pointer-tracked radial fill origin for pill buttons (site .studio-btn behaviour)
+      document.addEventListener(
+        "pointerover",
+        (e) => {
+          const el = (e.target as Element | null)?.closest<HTMLElement>(
+            ".button, .btn-pill, .primary, .danger, .quiet, .mini-btn, .upload-btn",
+          );
+          if (!el) return;
+          const r = el.getBoundingClientRect();
+          el.style.setProperty("--rx", `${((e.clientX - r.left) / r.width) * 100}%`);
+          el.style.setProperty("--ry", `${((e.clientY - r.top) / r.height) * 100}%`);
+        },
+        { passive: true },
+      );
+
+      // Mono clock in the top bar
+      const clock = document.querySelector<HTMLElement>("[data-admin-clock]");
+      if (clock) {
+        const fmt = new Intl.DateTimeFormat("zh-CN", {
+          month: "2-digit",
+          day: "2-digit",
+          weekday: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        });
+        const tick = () => (clock.textContent = fmt.format(new Date()));
+        tick();
+        setInterval(tick, 30_000);
+      }
+
+      document.querySelector("#logout")?.addEventListener("click", async () => {
+        try {
+          await api("/logout", { method: "POST", body: "{}" });
+          location.href = "/admin/login";
+        } catch (e) {
+          toast((e as Error).message, true);
+        }
+      });
+    </script>
+  </body>
+</html>

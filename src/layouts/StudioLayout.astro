@@ -1,0 +1,149 @@
+---
+import "../styles/studio.css";
+import StudioHead from "../components/StudioHead.astro";
+import StudioHeader from "../components/StudioHeader.astro";
+import StudioFooter from "../components/StudioFooter.astro";
+import type { Locale } from "../lib/i18n";
+import type { SiteSettings } from "../lib/content/settings";
+import { resolveThemeTokens, SCROLL_FEEL_PRESETS } from "../lib/content/settings";
+
+interface Props {
+  title: string;
+  description: string;
+  locale: Locale;
+  settings: SiteSettings;
+  keywords?: string;
+  ogImage?: string;
+  ogType?: "website" | "article";
+  publishedTime?: string;
+  modifiedTime?: string;
+  noindex?: boolean;
+  showNewsletter?: boolean;
+  jsonLd?: Record<string, unknown> | Array<Record<string, unknown>>;
+}
+
+const {
+  title,
+  description,
+  locale,
+  settings,
+  keywords,
+  ogImage,
+  ogType = "website",
+  publishedTime,
+  modifiedTime,
+  noindex = false,
+  showNewsletter = true,
+  jsonLd,
+} = Astro.props;
+
+const tokens = resolveThemeTokens(settings.theme);
+// Resolved here so the client motion script reads plain numbers instead of
+// importing the settings module (and zod) into the browser bundle.
+const scrollFeelId = settings.theme.scrollFeel || "balanced";
+const isZh = locale === "zh-CN";
+const brand = isZh ? settings.profile.brandZh : settings.profile.brandEn;
+const DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+const scrollFeel = SCROLL_FEEL_PRESETS[scrollFeelId] ?? SCROLL_FEEL_PRESETS.balanced;
+const rootVars = [
+  `--paper:${tokens.paper}`,
+  `--paper-card:${tokens.paperCard}`,
+  `--paper-subtle:${tokens.paperSubtle}`,
+  `--paper-ink:${tokens.paperInk}`,
+  `--paper-muted:${tokens.paperMuted}`,
+  `--paper-border:${tokens.paperBorder}`,
+  `--dark:${tokens.dark}`,
+  `--dark-card:${tokens.darkCard}`,
+  `--dark-subtle:${tokens.darkSubtle}`,
+  `--dark-ink:${tokens.darkInk}`,
+  `--dark-muted:${tokens.darkMuted}`,
+  `--dark-border:${tokens.darkBorder}`,
+  `--accent:${tokens.accent}`,
+  `--accent-rgb:${tokens.accentRgb}`,
+  `--accent-light:${tokens.accentLight}`,
+  `--accent-light-rgb:${tokens.accentLightRgb}`,
+  `--accent-on:${tokens.accentOn}`,
+].join(";");
+---
+
+<!doctype html>
+<html
+  lang={locale}
+  data-theme-mode={settings.theme.mode}
+  data-default-theme-mode={settings.theme.mode}
+  data-surface={settings.theme.surface}
+  data-preset={settings.theme.preset}
+  data-scroll-feel={scrollFeelId}
+  data-scroll-lerp={scrollFeel.lerp}
+  data-scroll-wheel={scrollFeel.wheelMultiplier}
+  data-scroll-scrub={scrollFeel.scrubFactor}
+  data-brand={brand}
+  style={rootVars}
+>
+  <head>
+    <StudioHead
+      title={title}
+      description={description}
+      locale={locale}
+      settings={settings}
+      keywords={keywords}
+      ogImage={ogImage}
+      ogType={ogType}
+      publishedTime={publishedTime}
+      modifiedTime={modifiedTime}
+      noindex={noindex}
+      jsonLd={jsonLd}
+    />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">
+      {locale === "zh-CN" ? "跳到正文" : "Skip to content"}
+    </a>
+
+    <!-- Rolling-digit intro loader, once per browser session (toggle in /admin/settings).
+         Shown only when JS runs (html.js) and hidden by a CSS failsafe after 6 s. -->
+    {settings.theme.enableIntroCurtain && (
+      <div class="intro-loader" data-intro-curtain aria-hidden="true">
+        <p class="intro-loader__status">
+          <span data-intro-text>{isZh ? "正在载入" : "Loading"}</span>
+          <span class="intro-loader__count">
+            (<span class="intro-digit"><span class="intro-digit__col" data-intro-tens>
+              {DIGITS.map((d) => <span>{d}</span>)}
+            </span></span><span class="intro-digit"><span class="intro-digit__col" data-intro-units>
+              {DIGITS.map((d) => <span>{d}</span>)}
+            </span></span>)
+          </span>
+          <span data-intro-text>{isZh ? "工作室体验" : "your studio experience"}</span>
+        </p>
+        <p class="intro-loader__brand"><span data-intro-text>{brand}</span><span class="intro-loader__dot">.</span></p>
+      </div>
+    )}
+
+    <!-- Global top reading/scroll hairline -->
+    <div class="scroll-hairline" data-scroll-hairline aria-hidden="true" />
+
+    <!-- Right-edge sleek scroll thumb -->
+    <div class="scroll-thumb-rail" data-scroll-thumb-rail aria-hidden="true">
+      <div class="scroll-thumb" data-scroll-thumb />
+    </div>
+
+    <!-- Playful multiplayer cursor, paper planes and the fluid ripple are created by
+         studio-motion.ts on fine-pointer devices with motion enabled. -->
+
+    <StudioHeader locale={locale} settings={settings} />
+
+    <main id="main-content">
+      <slot />
+    </main>
+
+    <StudioFooter
+      locale={locale}
+      settings={settings}
+      showNewsletter={showNewsletter}
+    />
+
+    <script>
+      import "../scripts/studio-motion";
+    </script>
+  </body>
+</html>

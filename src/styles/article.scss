@@ -1,0 +1,109 @@
+.markdown-content {
+  font-size: 1rem;
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+  img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 8px;
+  }
+  h1 {
+    font-size: 2rem;
+    margin: 1.5rem 0 1rem;
+  }
+  h2 {
+    font-size: 1.65rem;
+    margin: 1.8em 0 0.7em;
+  }
+  h3 {
+    font-size: 1.3rem;
+    margin: 1.8em 0 0.7em;
+  }
+  p {
+    margin: 1rem 0;
+  }
+  pre {
+    position: relative;
+    overflow: auto;
+    padding: 1.25rem;
+    border-radius: 14px;
+    background: #0d101b;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #e5e7eb;
+  }
+  pre.has-code-copy {
+    padding-top: 2.65rem;
+  }
+  .code-copy-btn {
+    position: absolute;
+    top: 0.65rem;
+    right: 0.7rem;
+    padding: 0.28rem 0.68rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.08);
+    color: #e2e8f0;
+    font-family: var(--font-type, system-ui);
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  }
+  .code-copy-btn:hover {
+    background: rgba(99, 102, 241, 0.45);
+    border-color: rgba(165, 180, 252, 0.6);
+    color: #ffffff;
+  }
+  .code-copy-btn.is-copied {
+    background: rgba(16, 185, 129, 0.28);
+    border-color: rgba(52, 211, 153, 0.65);
+    color: #6ee7b7;
+  }
+  code {
+    font-family: ui-monospace, monospace;
+    font-size: 0.9em;
+  }
+  table {
+    display: block;
+    overflow: auto;
+    border-collapse: collapse;
+  }
+  td,
+  th {
+    padding: 0.5rem 0.8rem;
+    border: 1px solid var(--border);
+  }
+  blockquote {
+    border-left: 3px solid var(--color-primary-main, #6366f1);
+    padding-left: 1rem;
+  }
+  .hljs-keyword {
+    color: #c792ea;
+  }
+  .hljs-string {
+    color: #c3e88d;
+  }
+  .hljs-comment {
+    color: #94a3b8;
+  }
+  .codepen-embed-shell,
+  .cp_embed_wrapper,
+  iframe {
+    max-width: 100%;
+    width: 100%;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .codepen-embed-shell {
+    margin: 1.5rem 0;
+  }
+  .codepen-embed-shell > p.codepen {
+    margin: 0;
+    padding: 1.25rem 1.5rem;
+    border: 1px dashed var(--border);
+    border-radius: 12px;
+    background: var(--color-900);
+    color: var(--color-200);
+    text-align: center;
+  }
+}

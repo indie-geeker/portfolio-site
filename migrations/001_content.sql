@@ -1,0 +1,12 @@
+CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
+CREATE TABLE admins(id INTEGER PRIMARY KEY CHECK(id=1), username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL);
+CREATE TABLE sessions(token_hash TEXT PRIMARY KEY, admin_id INTEGER REFERENCES admins(id), csrf TEXT NOT NULL, expires_at INTEGER NOT NULL);
+CREATE TABLE login_limits(key TEXT PRIMARY KEY, failures INTEGER NOT NULL, resets_at INTEGER NOT NULL);
+CREATE TABLE articles(id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, latest_revision_id TEXT, published_revision_id TEXT, lock_version INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, first_published_at TEXT, FOREIGN KEY(id,latest_revision_id) REFERENCES article_revisions(article_id,id) DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(id,published_revision_id) REFERENCES article_revisions(article_id,id) DEFERRABLE INITIALLY DEFERRED);
+CREATE TABLE article_revisions(id TEXT PRIMARY KEY, article_id TEXT NOT NULL REFERENCES articles(id), data TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(article_id,id));
+CREATE TABLE assets(id TEXT PRIMARY KEY, article_id TEXT NOT NULL REFERENCES articles(id), path TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, hash TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE revision_assets(revision_id TEXT NOT NULL REFERENCES article_revisions(id), asset_id TEXT NOT NULL REFERENCES assets(id), PRIMARY KEY(revision_id,asset_id));
+CREATE TABLE operations(request_id TEXT PRIMARY KEY, action TEXT NOT NULL, digest TEXT NOT NULL, result TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX assets_article ON assets(article_id);
+CREATE INDEX revisions_article ON article_revisions(article_id);
+INSERT INTO schema_migrations VALUES(1, strftime('%Y-%m-%dT%H:%M:%fZ','now'));

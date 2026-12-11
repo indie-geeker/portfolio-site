@@ -1,0 +1,350 @@
+---
+import type { Locale } from "../lib/i18n";
+import { localePath } from "../lib/i18n";
+import { isPublishedSocialLink, type SiteSettings } from "../lib/content/settings";
+import NewsletterBox from "./interactive/NewsletterBox";
+import SocialIcon from "./SocialIcon.astro";
+
+interface Props {
+  locale: Locale;
+  settings: SiteSettings;
+  showNewsletter?: boolean;
+}
+
+const { locale, settings, showNewsletter = true } = Astro.props;
+const { modules, profile, socials } = settings;
+const isZh = locale === "zh-CN";
+const year = new Date().getFullYear();
+
+const brandName = isZh ? profile.brandZh : profile.brandEn;
+const headlineLines = (isZh ? profile.footerHeadlineZh : profile.footerHeadlineEn).split("\n");
+const enabledSocials = socials.filter(isPublishedSocialLink);
+
+const navLinks = [
+  { label: isZh ? "首页" : "Home", href: localePath(locale, "/"), show: true },
+  { label: isZh ? "作品集" : "Work", href: localePath(locale, "/work"), show: modules.products },
+  { label: isZh ? "文章博客" : "Writing", href: localePath(locale, "/blog"), show: modules.blog },
+  { label: isZh ? "实验室" : "Lab", href: localePath(locale, "/lab"), show: modules.lab },
+  { label: isZh ? "关于我" : "About", href: localePath(locale, "/about"), show: modules.about },
+  { label: isZh ? "联系合作" : "Contact", href: localePath(locale, "/contact"), show: modules.contact },
+].filter((l) => l.show);
+
+const serviceLinks = [
+  { label: isZh ? "全栈开发" : "Full-Stack Dev", href: `${localePath(locale, "/contact")}?scope=fullstack#inquiry` },
+  { label: isZh ? "软件定制" : "Custom Software", href: `${localePath(locale, "/contact")}?scope=custom-software#inquiry` },
+  { label: isZh ? "技术顾问" : "Technical Advisory", href: `${localePath(locale, "/contact")}?scope=advisory#inquiry` },
+  { label: isZh ? "远程岗位" : "Remote Roles", href: `${localePath(locale, "/contact")}?scope=remote-role#inquiry` },
+];
+---
+
+<footer class="studio-footer band-dark band-keep-dark relative overflow-hidden">
+  <!-- True inverted-radius shoulder + circular TOP medallion notch -->
+  <div class="footer-notch-bridge" aria-hidden="false">
+    <div class="footer-notch-shoulder footer-notch-shoulder--left" aria-hidden="true" />
+    <button
+      type="button"
+      data-scroll-top
+      class="footer-top-notch pop-badge font-mono-label"
+      aria-label={isZh ? "回到顶部" : "Back to top"}
+    >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m18 15-6-6-6 6" />
+      </svg>
+      <span>TOP</span>
+    </button>
+    <div class="footer-notch-shoulder footer-notch-shoulder--right" aria-hidden="true" />
+  </div>
+
+  {showNewsletter && modules.newsletter && (
+    <div class="studio-wrap pt-14 sm:pt-20 pb-16 sm:pb-24 border-b border-white/10">
+      <div class="relative">
+        <!-- Decorative floating specimen chips on desktop -->
+        <span class="hidden xl:inline-flex items-center gap-1.5 font-mono-label text-[11px] px-3 py-1.5 rounded-xl border border-white/12 bg-white/[0.04] text-white/60 absolute left-4 top-8 -rotate-6 select-none" aria-hidden="true">
+          <b class="text-[var(--accent)]">Aa</b> Inter Tight
+        </span>
+        <span class="hidden xl:inline-flex items-center gap-1.5 font-mono-label text-[11px] px-3 py-1.5 rounded-xl border border-white/12 bg-white/[0.04] text-white/60 absolute right-6 top-6 rotate-6 select-none" aria-hidden="true">
+          Astro 7 · SSR
+        </span>
+        <span class="hidden xl:inline-flex items-center gap-1.5 font-mono-label text-[11px] px-3 py-1.5 rounded-xl border border-white/12 bg-white/[0.04] text-white/60 absolute left-10 bottom-6 rotate-3 select-none" aria-hidden="true">
+          GSAP · Lenis
+        </span>
+        <span class="hidden xl:inline-flex items-center gap-1.5 font-mono-label text-[11px] px-3 py-1.5 rounded-xl border border-white/12 bg-white/[0.04] text-white/60 absolute right-12 bottom-4 -rotate-3 select-none" aria-hidden="true">
+          TypeScript · SQLite
+        </span>
+
+        <NewsletterBox client:visible locale={locale} source="footer" />
+      </div>
+    </div>
+  )}
+
+  <div class="studio-wrap pt-16 sm:pt-20 pb-10">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8">
+      <!-- Left manifesto & direct actions -->
+      <div class="lg:col-span-6 space-y-6">
+        <div class="inline-flex items-center gap-2 font-mono-label text-[var(--dark-muted)]">
+          <span class="text-[var(--accent)]">/</span>
+          <span>{brandName}</span>
+          {profile.availabilityEnabled && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span class="status-beacon" aria-hidden="true" />
+              <span class="text-white/80">
+                {isZh ? profile.availabilityZh : profile.availabilityEn}
+              </span>
+            </>
+          )}
+        </div>
+
+        <h2 class="font-display font-bold text-3xl sm:text-5xl tracking-tight leading-[1.06] text-white">
+          {headlineLines.map((line, i) => (
+            <>
+              {i > 0 && <br />}
+              {line}
+            </>
+          ))}
+        </h2>
+
+        <div class="flex flex-wrap items-center gap-2.5 pt-1">
+          {modules.contact && (
+            <a
+              href={localePath(locale, "/contact")}
+              class="studio-btn studio-btn--accent"
+            >
+              <span class="text-roll">
+                <span>{isZh ? "发起项目 / 远程沟通 →" : "Start a conversation →"}</span>
+                <span aria-hidden="true">{isZh ? "发起项目 / 远程沟通 →" : "Start a conversation →"}</span>
+              </span>
+            </a>
+          )}
+          <button
+            type="button"
+            class="studio-btn"
+            data-copy-text={profile.email}
+            style="background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.18); color: #fff;"
+          >
+            <span class="copy-default">{profile.email}</span>
+            <span class="copy-done">{isZh ? "已复制邮箱 ✓" : "Email copied ✓"}</span>
+          </button>
+          {profile.wechatId && (
+            <button
+              type="button"
+              class="studio-btn studio-btn--sm"
+              data-copy-text={profile.wechatId}
+              style="background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.16); color: rgba(255,255,255,0.85);"
+            >
+              <span class="copy-default">WeChat: {profile.wechatId}</span>
+              <span class="copy-done">{isZh ? "已复制微信 ✓" : "Copied ✓"}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      <!-- Right link columns -->
+      <div class="lg:col-span-2 space-y-3">
+        <p class="font-mono-label text-[var(--dark-muted)]">
+          / {isZh ? "导航" : "Explore"}
+        </p>
+        <ul class="space-y-2.5 text-sm">
+          {navLinks.map((item) => (
+            <li>
+              <a href={item.href} class="link-line text-white/80 hover:text-white">
+                {item.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {modules.services && (
+        <div class="lg:col-span-2 space-y-3">
+          <p class="font-mono-label text-[var(--dark-muted)]">
+            / {isZh ? "合作方向" : "Capabilities"}
+          </p>
+          <ul class="space-y-2.5 text-sm">
+            {serviceLinks.map((item) => (
+              <li>
+                <a
+                  href={modules.contact ? item.href : `mailto:${profile.email}`}
+                  class="link-line text-white/80 hover:text-white"
+                >
+                  {item.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div class="lg:col-span-2 space-y-3">
+        <p class="font-mono-label text-[var(--dark-muted)]">
+          / {isZh ? "渠道与状态" : "Channels"}
+        </p>
+        {modules.socials && enabledSocials.length > 0 && (
+          <ul class="space-y-2 text-sm">
+            {enabledSocials.map((s) => (
+              <li>
+                <a
+                  href={s.url}
+                  target={s.url.startsWith("http") ? "_blank" : undefined}
+                  rel={s.url.startsWith("http") ? "noopener noreferrer" : undefined}
+                  class="inline-flex items-center gap-2 text-white/80 hover:text-[var(--accent)] transition-colors"
+                >
+                  <SocialIcon platform={s.platform} size={14} />
+                  <span>{isZh ? s.nameZh : s.nameEn}</span>
+                  <span class="text-xs opacity-60">↗</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div class="pt-3 text-xs font-mono-label text-white/55 space-y-1">
+          <p>{isZh ? profile.locationZh : profile.locationEn}</p>
+          <p data-studio-clock data-timezone={profile.timezone}>--:--:--</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom bar controls -->
+    <div class="mt-14 pt-6 border-t border-white/10 flex flex-wrap items-center justify-between gap-4 text-xs text-[var(--dark-muted)]">
+      <div class="flex flex-wrap items-center gap-4">
+        <span>© {year} {profile.brandEn}. All rights reserved.</span>
+        <a href="/rss.xml" class="hover:text-white transition-colors">RSS</a>
+        <a href="/sitemap-index.xml" class="hover:text-white transition-colors">Sitemap</a>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          data-motion-toggle
+          data-state="on"
+          aria-pressed="true"
+          class="footer-tool font-mono-label"
+        >
+          <span class="tool-dot" aria-hidden="true" />
+          <span class="lbl-on">{isZh ? "动效：开" : "MOTION: ON"}</span>
+          <span class="lbl-off">{isZh ? "动效：减" : "MOTION: REDUCED"}</span>
+        </button>
+
+        {settings.theme.enableSoundToggle && (
+          <button
+            type="button"
+            data-sound-toggle
+            data-state="off"
+            aria-pressed="false"
+            class="footer-tool font-mono-label"
+          >
+            <span class="lbl-on">{isZh ? "音效：开" : "SOUND: ON"}</span>
+            <span class="lbl-off">{isZh ? "音效：关" : "SOUND: OFF"}</span>
+          </button>
+        )}
+      </div>
+    </div>
+  </div>
+
+  <!-- Massive edge-to-edge condensed wordmark -->
+  {profile.footerWordmark && (
+    <div class="studio-wrap overflow-hidden select-none pointer-events-none pb-2" aria-hidden="true">
+      <p class="footer-wordmark">{profile.footerWordmark}</p>
+    </div>
+  )}
+</footer>
+
+<style>
+  .footer-notch-bridge {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    position: relative;
+    height: 44px;
+    background: var(--dark);
+  }
+
+  .footer-notch-shoulder {
+    flex: 1;
+    height: 28px;
+    background: var(--paper);
+  }
+
+  .footer-notch-shoulder--left {
+    border-bottom-right-radius: 28px;
+  }
+
+  .footer-notch-shoulder--right {
+    border-bottom-left-radius: 28px;
+  }
+
+  :global(html[data-theme-mode="dark"]) .footer-notch-shoulder {
+    background: var(--dark);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .footer-top-notch {
+    position: relative;
+    z-index: 2;
+    margin: 4px 12px 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.48rem 1.2rem;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-on);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    border: none;
+    box-shadow: 0 8px 24px rgba(var(--accent-rgb), 0.28);
+  }
+
+  .footer-top-notch:hover {
+    background: #ffffff;
+    color: #0a0b0f;
+  }
+
+  .footer-tool {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.38rem 0.78rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.04);
+    color: rgba(255, 255, 255, 0.78);
+    font-size: 10.5px;
+    cursor: pointer;
+    transition: border-color 0.2s ease, color 0.2s ease;
+  }
+
+  .footer-tool:hover {
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .tool-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .footer-tool[data-state="on"] .lbl-off,
+  .footer-tool[data-state="off"] .lbl-on {
+    display: none;
+  }
+
+  .footer-tool[data-state="off"] .tool-dot {
+    background: rgba(255, 255, 255, 0.3);
+  }
+
+  .footer-wordmark {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(3.6rem, 15.2vw, 13.5rem);
+    line-height: 0.82;
+    letter-spacing: -0.055em;
+    text-align: center;
+    color: rgba(255, 255, 255, 0.075);
+    white-space: nowrap;
+  }
+</style>

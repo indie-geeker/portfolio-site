@@ -1,0 +1,23 @@
+---
+export const prerender = false;
+import {
+  LOCALE_COOKIE,
+  LOCALE_VARY_HEADER,
+  detectPreferredLocale,
+  localePath,
+} from "../lib/i18n";
+
+const { locale } = detectPreferredLocale(
+  Astro.request,
+  Astro.cookies.get(LOCALE_COOKIE)?.value,
+);
+const target = `${localePath(locale, "/")}${Astro.url.search}`;
+return new Response(null, {
+  status: 302,
+  headers: {
+    Location: target,
+    Vary: LOCALE_VARY_HEADER,
+    "Cache-Control": "no-store",
+  },
+});
+---

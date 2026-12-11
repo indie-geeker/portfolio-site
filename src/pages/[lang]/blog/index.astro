@@ -1,0 +1,222 @@
+---
+export const prerender = false;
+
+import StudioLayout from "../../../layouts/StudioLayout.astro";
+import { fromUrlLocale, localePath, pickText } from "../../../lib/i18n";
+import { getSiteSettings } from "../../../lib/server/settings";
+import { getVisibleBlogPosts } from "../../../data/content-queries";
+import { formatIsoDate } from "../../../data/site-utils";
+
+const locale = fromUrlLocale(Astro.params.lang);
+if (!locale) {
+  return new Response("Not Found", {
+    status: 404,
+    headers: { "Content-Type": "text/plain; charset=utf-8", "X-Astro-Reroute": "no" },
+  });
+}
+
+const isZh = locale === "zh-CN";
+const settings = Astro.locals.siteSettings ?? getSiteSettings();
+const posts = settings.modules.blog ? await getVisibleBlogPosts() : [];
+const tags = Array.from(new Set(posts.flatMap((p) => p.data.tags ?? [])));
+
+const title = isZh ? "文章与工程笔记" : "Writing & Notes";
+const description = isZh
+  ? "分享全栈开发实战、软件架构、前端交互动效与独立产品构建复盘。"
+  : "Essays and field notes on full-stack development, architecture, motion craft, and building products.";
+---
+
+<StudioLayout
+  title={title}
+  description={description}
+  locale={locale}
+  settings={settings}
+>
+  <section class="band-light surface-textured pt-32 sm:pt-40 pb-20 sm:pb-28 min-h-[70vh]" data-shared-landing>
+    <div class="studio-wrap">
+      <header class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12 sm:mb-16" data-reveal>
+        <div class="max-w-3xl space-y-4">
+          <p class="font-mono-label text-[var(--muted)]">
+            <span class="slash">/</span>
+            {isZh
+              ? `文章归档 · ${String(posts.length).padStart(2, "0")}`
+              : `WRITING ARCHIVE · ${String(posts.length).padStart(2, "0")}`}
+          </p>
+          <h1 class="display-hero">
+            {isZh ? "文章与笔记" : "Writing & notes"}
+            <span class="dot-accent">.</span>
+          </h1>
+          <p class="text-base sm:text-lg text-[var(--muted)] leading-relaxed">
+            {description}
+          </p>
+        </div>
+        <a href="/rss.xml" class="studio-btn studio-btn--sm self-start md:self-auto">
+          <span>RSS Feed ↗</span>
+        </a>
+      </header>
+
+      {!settings.modules.blog ? (
+        <div class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-10 text-center space-y-4">
+          <p class="font-mono-label text-[var(--band-accent)]">/ {isZh ? "模块已隐藏" : "SECTION HIDDEN"}</p>
+          <p class="text-base text-[var(--muted)]">
+            {isZh ? "文章板块当前已在后台设为隐藏。" : "The writing section is currently hidden by the site administrator."}
+          </p>
+          <a href={localePath(locale, "/")} class="studio-btn studio-btn--sm">
+            <span>{isZh ? "返回首页" : "Back home"}</span>
+          </a>
+        </div>
+      ) : posts.length === 0 ? (
+        <div class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-10 sm:p-14 text-center space-y-3">
+          <p class="font-mono-label text-[var(--band-accent)]">/ 00</p>
+          <h2 class="font-display font-bold text-2xl">
+            {isZh ? "还没有已发布的文章。" : "No published articles yet."}
+          </h2>
+          <p class="text-sm text-[var(--muted)]">
+            {isZh ? "可在页脚订阅邮件更新或添加 RSS，发布后第一时间收到通知。" : "Subscribe in the footer or follow the RSS feed for upcoming notes."}
+          </p>
+        </div>
+      ) : (
+        <>
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-8 mb-6 border-b border-[var(--line)]">
+            <div class="flex flex-wrap gap-2" role="group" aria-label={isZh ? "按标签筛选文章" : "Filter by tag"}>
+              <button type="button" data-blog-tag="__all" class="blog-filter is-active font-mono-label">
+                {isZh ? `全部 (${posts.length})` : `ALL (${posts.length})`}
+              </button>
+              {tags.map((tag) => (
+                <button type="button" data-blog-tag={tag.toLowerCase()} class="blog-filter font-mono-label">
+                  {tag}
+                </button>
+              ))}
+            </div>
+            <div class="relative w-full md:w-72">
+              <input
+                id="blog-search"
+                type="search"
+                placeholder={isZh ? "搜索标题、摘要或标签…" : "Search title, topic, or tag…"}
+                aria-label={isZh ? "搜索文章" : "Search articles"}
+                class="w-full h-10 px-4 rounded-full border border-[var(--line)] bg-[var(--surface)] text-sm text-[var(--ink)] outline-none focus:border-[var(--band-accent)]"
+              />
+            </div>
+          </div>
+
+          <div id="blog-list" class="focus-grid divide-y divide-[var(--line)] border-b border-[var(--line)]">
+            {posts.map((post, idx) => {
+              const pTitle = pickText(locale, post.data.title, post.data.title_en);
+              const pDesc = pickText(locale, post.data.description, post.data.description_en);
+              const date = formatIsoDate(post.data.publishDate);
+              const pTags = post.data.tags ?? [];
+              const href = localePath(
+                locale,
+                `/blog/${post.slug.split("/").map(encodeURIComponent).join("/")}`,
+              );
+              const searchBlob = `${post.data.title} ${post.data.title_en || ""} ${post.data.description || ""} ${post.data.description_en || ""} ${pTags.join(" ")}`.toLowerCase();
+              return (
+                <a
+                  href={href}
+                  data-blog-row
+                  data-tags={pTags.map((t) => t.toLowerCase()).join(",")}
+                  data-search={searchBlob}
+                  data-cursor={isZh ? "阅读" : "READ"}
+                  class="focus-card group grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 items-baseline py-6 sm:py-7 px-3 -mx-3 rounded-2xl hover:bg-[var(--surface)]"
+                >
+                  <div class="md:col-span-3 flex items-center gap-3 font-mono-label text-xs text-[var(--muted)] tabular-nums">
+                    <span class="text-[var(--band-accent)]">{String(idx + 1).padStart(2, "0")}</span>
+                    <time datetime={date}>{date}</time>
+                    {post.data.read ? <span>· {post.data.read} MIN</span> : null}
+                  </div>
+                  <div class="md:col-span-6 space-y-1.5">
+                    <h2 class="font-display font-bold text-xl sm:text-2xl tracking-tight text-[var(--ink)]">
+                      <span class="focus-card__slash" aria-hidden="true">/</span>
+                      {pTitle}
+                    </h2>
+                    {pDesc && (
+                      <p class="text-sm text-[var(--muted)] leading-relaxed line-clamp-2">
+                        {pDesc}
+                      </p>
+                    )}
+                  </div>
+                  <div class="md:col-span-3 flex items-center md:justify-end gap-1.5 flex-wrap">
+                    {pTags.slice(0, 3).map((tag) => (
+                      <span class="px-2.5 py-0.5 rounded-full border border-[var(--line)] font-mono-label text-[10px] text-[var(--muted)]">
+                        {tag}
+                      </span>
+                    ))}
+                    <span class="ml-1 text-sm text-[var(--muted)] group-hover:text-[var(--band-accent)] group-hover:translate-x-1 transition-all" aria-hidden="true">
+                      →
+                    </span>
+                  </div>
+                </a>
+              );
+            })}
+          </div>
+          <p id="blog-empty" class="hidden text-center py-14 text-sm text-[var(--muted)]">
+            {isZh ? "没有找到匹配的文章。" : "No matching articles found."}
+          </p>
+        </>
+      )}
+    </div>
+  </section>
+</StudioLayout>
+
+<script>
+  const setupBlogFilter = () => {
+    const list = document.getElementById("blog-list");
+    // astro:page-load also fires on the first load, so guard against binding twice.
+    if (!list || list.dataset.filterReady === "true") return;
+    list.dataset.filterReady = "true";
+    const rows = Array.from(list.querySelectorAll<HTMLElement>("[data-blog-row]"));
+    const btns = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-blog-tag]"));
+    const input = document.getElementById("blog-search") as HTMLInputElement | null;
+    const empty = document.getElementById("blog-empty");
+    let activeTag = "__all";
+
+    const apply = () => {
+      const q = (input?.value || "").trim().toLowerCase();
+      let count = 0;
+      rows.forEach((row) => {
+        const rTags = (row.dataset.tags || "").split(",").filter(Boolean);
+        const okTag = activeTag === "__all" || rTags.includes(activeTag);
+        const okSearch = !q || (row.dataset.search || "").includes(q);
+        const show = okTag && okSearch;
+        row.hidden = !show;
+        if (show) count++;
+      });
+      empty?.classList.toggle("hidden", count > 0);
+      // Layout changed: let the motion engine re-measure and reveal un-hidden rows.
+      window.dispatchEvent(new CustomEvent("studio:layout-change"));
+    };
+
+    btns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeTag = btn.dataset.blogTag || "__all";
+        btns.forEach((b) => b.classList.toggle("is-active", b === btn));
+        apply();
+      });
+    });
+    input?.addEventListener("input", apply);
+  };
+  document.addEventListener("astro:page-load", setupBlogFilter);
+  setupBlogFilter();
+</script>
+
+<style>
+  .blog-filter {
+    padding: 0.45rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .blog-filter:hover {
+    color: var(--ink);
+    border-color: var(--band-accent);
+  }
+  .blog-filter.is-active {
+    background: var(--band-accent);
+    border-color: var(--band-accent);
+    color: var(--band-accent-on);
+  }
+</style>

@@ -1,0 +1,246 @@
+---
+export const prerender = false;
+
+import StudioLayout from "../../layouts/StudioLayout.astro";
+import { fromUrlLocale, localePath } from "../../lib/i18n";
+import { getSiteSettings } from "../../lib/server/settings";
+import { aboutPhotoId, renderRichText, withBrand } from "../../lib/content/settings";
+import { getVisibleBlogPosts, getVisibleProjects } from "../../data/content-queries";
+
+const locale = fromUrlLocale(Astro.params.lang);
+if (!locale) {
+  return new Response("Not Found", {
+    status: 404,
+    headers: { "Content-Type": "text/plain; charset=utf-8", "X-Astro-Reroute": "no" },
+  });
+}
+
+const isZh = locale === "zh-CN";
+const settings = Astro.locals.siteSettings ?? getSiteSettings();
+const { profile, modules } = settings;
+const brandName = isZh ? profile.brandZh : profile.brandEn;
+const projectCount = (await getVisibleProjects()).length;
+const postCount = (await getVisibleBlogPosts()).length;
+
+// All About copy is configured in /admin/settings → 关于页.
+const { about, hero } = settings;
+const t = (zh: string, en: string) => (isZh ? zh : en);
+const photoId = aboutPhotoId(settings);
+const photoSrc = photoId ? `/media/${photoId}` : "/assets/author.jpg";
+const backgroundParagraphs = renderRichText(t(about.backgroundZh, about.backgroundEn), {
+  brand: brandName,
+  brandZh: profile.brandZh,
+  brandEn: profile.brandEn,
+});
+const role = t(hero.roleZh, hero.roleEn);
+
+const title = withBrand(t(about.seoTitleZh, about.seoTitleEn), brandName) || brandName;
+const description = t(about.seoDescriptionZh, about.seoDescriptionEn);
+---
+
+<StudioLayout
+  title={title}
+  description={description}
+  locale={locale}
+  settings={settings}
+>
+  <section class="band-light surface-textured pt-32 sm:pt-40 pb-20 sm:pb-28 border-b border-[var(--line)]">
+    <div class="studio-wrap">
+      <header class="max-w-3xl space-y-4 mb-14" data-reveal>
+        <p class="font-mono-label text-[var(--muted)]">
+          <span class="slash">/</span>
+          {t(about.eyebrowZh, about.eyebrowEn)}
+        </p>
+        <h1 class="display-hero">
+          {t(about.titleZh, about.titleEn).replace(/[.。]$/, "")}
+          <span class="dot-accent">.</span>
+        </h1>
+        {t(about.introZh, about.introEn) && (
+          <p class="text-base sm:text-xl text-[var(--muted)] leading-relaxed">
+            {t(about.introZh, about.introEn)}
+          </p>
+        )}
+      </header>
+
+      <!-- Editorial portrait card -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start" data-reveal>
+        <div class="lg:col-span-4 space-y-4">
+          <div class="rounded-3xl overflow-hidden border border-[var(--line)] bg-[var(--surface)] p-3">
+            <div class="aspect-square rounded-2xl overflow-hidden bg-[var(--surface-alt)]">
+              <img
+                src={photoSrc}
+                alt={brandName}
+                class="w-full h-full object-cover"
+              />
+            </div>
+            <div class="pt-4 pb-1 px-2 flex items-center justify-between gap-2">
+              <div>
+                <strong class="block font-display font-bold text-base">{brandName}</strong>
+                {role && <span class="block text-xs text-[var(--muted)] mt-0.5">{role}</span>}
+                <span class="font-mono-label text-[10.5px] text-[var(--muted)]">
+                  {isZh ? profile.locationZh : profile.locationEn}
+                </span>
+              </div>
+              {profile.availabilityEnabled && (
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 font-mono-label text-[10px]">
+                  <span class="status-beacon" aria-hidden="true" />
+                  {isZh ? "开放合作" : "OPEN"}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {about.showStats && (
+          <div class="grid grid-cols-2 gap-3">
+            <div class="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
+              <strong class="font-display font-bold text-3xl tabular-nums">
+                {String(projectCount).padStart(2, "0")}
+              </strong>
+              <span class="block font-mono-label text-[10px] text-[var(--muted)] mt-1">
+                {t(about.statWorkZh, about.statWorkEn)}
+              </span>
+            </div>
+            <div class="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
+              <strong class="font-display font-bold text-3xl tabular-nums">
+                {String(postCount).padStart(2, "0")}
+              </strong>
+              <span class="block font-mono-label text-[10px] text-[var(--muted)] mt-1">
+                {t(about.statPostsZh, about.statPostsEn)}
+              </span>
+            </div>
+          </div>
+          )}
+        </div>
+
+        <div class="lg:col-span-8 space-y-10">
+          <div class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-9 space-y-4 text-base leading-[1.85] text-[var(--ink)]/88">
+            <p class="font-mono-label text-xs text-[var(--band-accent)]">
+              / {t(about.backgroundLabelZh, about.backgroundLabelEn)}
+            </p>
+            {backgroundParagraphs.map((html) => (
+              <p class="about-rich" set:html={html} />
+            ))}
+
+            <div class="flex flex-wrap gap-2.5 pt-3">
+              {modules.contact && (
+                <a href={localePath(locale, "/contact")} class="studio-btn studio-btn--solid studio-btn--sm">
+                  <span>{t(about.ctaContactZh, about.ctaContactEn)}</span>
+                </a>
+              )}
+              {about.showEmailButton && profile.email && (
+                <button type="button" class="studio-btn studio-btn--sm" data-copy-text={profile.email}>
+                  <span class="copy-default">{profile.email}</span>
+                  <span class="copy-done">{isZh ? "已复制邮箱 ✓" : "Copied ✓"}</span>
+                </button>
+              )}
+              {profile.resumeUrl && (
+                <a
+                  href={profile.resumeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="studio-btn studio-btn--sm"
+                >
+                  <span>{t(about.resumeLabelZh, about.resumeLabelEn)}</span>
+                </a>
+              )}
+            </div>
+          </div>
+
+          <!-- NOW section -->
+          {about.nowItems.length > 0 && (
+          <div class="space-y-4">
+            <p class="font-mono-label text-xs text-[var(--muted)]">
+              <span class="slash">/</span>
+              {t(about.nowLabelZh, about.nowLabelEn)}
+            </p>
+            <ul class="divide-y divide-[var(--line)] border-y border-[var(--line)]">
+              {about.nowItems.map((item, i) => (
+                <li class="py-4 flex items-baseline gap-4">
+                  <span class="font-mono-label text-xs text-[var(--band-accent)]">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <span class="text-sm sm:text-base text-[var(--ink)]">
+                    {isZh ? item.zh : item.en}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          )}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Engineering Principles (Dark band) -->
+  {about.principles.length > 0 && (
+  <section class="band-dark py-[var(--section-space)] border-b border-white/10">
+    <div class="studio-wrap">
+      <div class="space-y-3 mb-12" data-reveal>
+        <p class="font-mono-label text-[var(--band-accent)]">
+          / {t(about.principlesLabelZh, about.principlesLabelEn)}
+        </p>
+        <h2 class="display-section">
+          {t(about.principlesTitleZh, about.principlesTitleEn)}
+          <span class="dot-accent">.</span>
+        </h2>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {about.principles.map((p, i) => (
+          <article class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-7 space-y-3">
+            <span class="font-mono-label text-xs text-[var(--band-accent)]">({String(i + 1).padStart(2, "0")})</span>
+            <h3 class="font-display font-bold text-xl sm:text-2xl">
+              {isZh ? p.titleZh : p.titleEn}
+            </h3>
+            <p class="text-sm text-[var(--muted)] leading-relaxed">
+              {isZh ? p.descZh : p.descEn}
+            </p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  )}
+
+  <!-- Tech Stack / Uses -->
+  {about.stackGroups.length > 0 && (
+  <section class="band-light surface-textured py-[var(--section-space)]">
+    <div class="studio-wrap">
+      <div class="space-y-3 mb-12" data-reveal>
+        <p class="font-mono-label text-[var(--muted)]">
+          <span class="slash">/</span>
+          {t(about.stackLabelZh, about.stackLabelEn)}
+        </p>
+        <h2 class="display-section">
+          {t(about.stackTitleZh, about.stackTitleEn)}
+          <span class="dot-accent">.</span>
+        </h2>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {about.stackGroups.map((grp) => (
+          <div class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-7 space-y-4">
+            <h3 class="font-mono-label text-xs text-[var(--band-accent)]">
+              / {isZh ? grp.labelZh : grp.labelEn}
+            </h3>
+            <div class="flex flex-wrap gap-2">
+              {grp.items.map((tech) => (
+                <span class="px-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--surface-alt)] text-xs font-medium text-[var(--ink)]">
+                  {tech}
+                </span>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+  )}
+</StudioLayout>
+
+<style>
+  .about-rich :global(strong) {
+    color: var(--ink);
+    font-weight: 700;
+  }
+</style>

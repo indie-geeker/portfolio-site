@@ -1,0 +1,303 @@
+---
+export const prerender = false;
+
+import StudioLayout from "../../../layouts/StudioLayout.astro";
+import { fromUrlLocale, localePath, pickText } from "../../../lib/i18n";
+import { getSiteSettings } from "../../../lib/server/settings";
+import { getVisibleProjects } from "../../../data/content-queries";
+
+const locale = fromUrlLocale(Astro.params.lang);
+if (!locale) {
+  return new Response("Not Found", {
+    status: 404,
+    headers: { "Content-Type": "text/plain; charset=utf-8", "X-Astro-Reroute": "no" },
+  });
+}
+
+const isZh = locale === "zh-CN";
+const settings = Astro.locals.siteSettings ?? getSiteSettings();
+const projects = settings.modules.products ? await getVisibleProjects() : [];
+
+const allTags = Array.from(
+  new Set(
+    projects.flatMap((p) =>
+      isZh ? p.data.tags : p.data.tags_en.length ? p.data.tags_en : p.data.tags,
+    ),
+  ),
+);
+
+const resolveCover = (cover: unknown): string | null => {
+  if (!cover) return null;
+  if (typeof cover === "string") return cover;
+  if (typeof cover === "object" && "src" in cover) {
+    return String((cover as { src: unknown }).src || "");
+  }
+  return null;
+};
+
+const title = isZh ? "作品集与产品" : "Selected Work";
+const description = isZh
+  ? "查看我的独立产品、全栈 Web 应用、定制软件与开源作品。"
+  : "Browse selected independent products, full-stack web apps, custom software, and open-source work.";
+---
+
+<StudioLayout
+  title={title}
+  description={description}
+  locale={locale}
+  settings={settings}
+>
+  <section class="band-light surface-textured pt-32 sm:pt-40 pb-20 sm:pb-28 min-h-[70vh]" data-shared-landing>
+    <div class="studio-wrap">
+      <header class="max-w-3xl space-y-4 mb-12 sm:mb-16" data-reveal>
+        <p class="font-mono-label text-[var(--muted)]">
+          <span class="slash">/</span>
+          {isZh ? `作品索引 · ${String(projects.length).padStart(2, "0")}` : `WORK INDEX · ${String(projects.length).padStart(2, "0")}`}
+        </p>
+        <h1 class="display-hero" data-split-reveal>
+          {isZh ? "作品与产品" : "Selected work"}
+          <span class="dot-accent">.</span>
+        </h1>
+        <p class="text-base sm:text-lg text-[var(--muted)] leading-relaxed">
+          {description}
+        </p>
+      </header>
+
+      {!settings.modules.products ? (
+        <div class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-10 text-center space-y-4">
+          <p class="font-mono-label text-[var(--band-accent)]">/ {isZh ? "模块已隐藏" : "SECTION HIDDEN"}</p>
+          <p class="text-base text-[var(--muted)]">
+            {isZh ? "作品集板块当前已在后台设为隐藏。" : "The portfolio section is currently hidden by the site administrator."}
+          </p>
+          <a href={localePath(locale, "/")} class="studio-btn studio-btn--sm">
+            <span>{isZh ? "返回首页" : "Back home"}</span>
+          </a>
+        </div>
+      ) : projects.length === 0 ? (
+        <div class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-10 sm:p-14 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div class="space-y-2 max-w-xl">
+            <p class="font-mono-label text-[var(--band-accent)]">/ 00</p>
+            <h2 class="font-display font-bold text-2xl">
+              {isZh ? "首批作品案例正在整理发布中。" : "Case studies are currently being published."}
+            </h2>
+            <p class="text-sm text-[var(--muted)] leading-relaxed">
+              {isZh
+                ? "你可以先前往实验室体验交互 Demo，或通过联系表单告诉我你的项目方向，我会发送相关案例资料。"
+                : "Visit the Lab for live interactive demos, or send a note to request relevant work samples."}
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2.5">
+            {settings.modules.lab && (
+              <a href={localePath(locale, "/lab")} class="studio-btn studio-btn--sm">
+                <span>{isZh ? "打开实验室 →" : "Open Lab →"}</span>
+              </a>
+            )}
+            {settings.modules.contact && (
+              <a href={localePath(locale, "/contact")} class="studio-btn studio-btn--solid studio-btn--sm">
+                <span>{isZh ? "联系沟通" : "Get in touch"}</span>
+              </a>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          <!-- Filter pills + 2-col / 3-col layout toggle -->
+          <div class="flex flex-wrap items-center justify-between gap-4 pb-8 mb-8 border-b border-[var(--line)]">
+            <div class="flex flex-wrap gap-2" role="group" aria-label={isZh ? "按标签筛选" : "Filter by tag"}>
+              <button
+                type="button"
+                data-work-tag="__all"
+                class="work-filter is-active font-mono-label"
+              >
+                {isZh ? `全部 (${projects.length})` : `ALL (${projects.length})`}
+              </button>
+              {allTags.map((tag) => (
+                <button
+                  type="button"
+                  data-work-tag={tag.toLowerCase()}
+                  class="work-filter font-mono-label"
+                >
+                  {tag}
+                </button>
+              ))}
+            </div>
+
+            <div class="hidden lg:inline-flex items-center gap-1 p-1 rounded-full border border-[var(--line)] bg-[var(--surface)]" role="group" aria-label={isZh ? "切换列数" : "Grid columns"}>
+              <button type="button" data-work-cols="2" class="col-btn is-active font-mono-label" aria-pressed="true">
+                2-COL
+              </button>
+              <button type="button" data-work-cols="3" class="col-btn font-mono-label" aria-pressed="false">
+                3-COL
+              </button>
+            </div>
+          </div>
+
+          <div id="work-grid" class="focus-grid grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
+            {projects.map((p, idx) => {
+              const pTitle = pickText(locale, p.data.title, p.data.title_en);
+              const pDesc = pickText(locale, p.data.description, p.data.description_en);
+              const tags = isZh ? p.data.tags : p.data.tags_en.length ? p.data.tags_en : p.data.tags;
+              const status = pickText(locale, p.data.status, p.data.status_en);
+              const cover = resolveCover(p.data.cover);
+              const year = p.data.publishDate.toISOString().slice(0, 4);
+              const href = localePath(locale, `/work/${encodeURIComponent(p.id)}`);
+              return (
+                <a
+                  href={href}
+                  data-work-card
+                  data-stagger-item
+                  data-tilt="4"
+                  data-tags={tags.map((t) => t.toLowerCase()).join(",")}
+                  data-cursor={isZh ? "查看案例" : "VIEW"}
+                  class="focus-card group flex flex-col rounded-3xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden hover:border-[var(--band-accent)]"
+                >
+                  <div
+                    data-media-reveal
+                    data-shared={`work-${p.id}`}
+                    class="relative aspect-[16/10] bg-[var(--surface-alt)] overflow-hidden"
+                  >
+                    {cover ? (
+                      <img
+                        src={cover}
+                        alt={pTitle}
+                        loading={idx < 4 ? "eager" : "lazy"}
+                        class="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
+                      />
+                    ) : (
+                      <div class="w-full h-full flex flex-col justify-between p-6 bg-[var(--dark)] text-white">
+                        <span class="font-mono-label text-[11px] text-[var(--accent)]">
+                          / {String(idx + 1).padStart(2, "0")} · {year}
+                        </span>
+                        <span class="font-display font-extrabold text-3xl sm:text-4xl text-white/15">
+                          {pTitle}
+                        </span>
+                      </div>
+                    )}
+                    {status && (
+                      <span class="absolute top-4 left-4 px-3 py-1 rounded-full bg-black/70 backdrop-blur-sm text-white font-mono-label text-[10px]">
+                        {status}
+                      </span>
+                    )}
+                  </div>
+                  <div class="p-6 flex-1 flex flex-col justify-between gap-4">
+                    <div class="space-y-2.5">
+                      <div class="flex items-center justify-between font-mono-label text-[11px] text-[var(--muted)]">
+                        <span>{String(idx + 1).padStart(2, "0")} / {year}</span>
+                        {p.data.role && (
+                          <span class="truncate">{pickText(locale, p.data.role, p.data.role_en)}</span>
+                        )}
+                      </div>
+                      <h2 class="font-display font-bold text-2xl tracking-tight text-[var(--ink)]">
+                        <span class="focus-card__slash" aria-hidden="true">/</span>
+                        {pTitle}
+                      </h2>
+                      <p class="text-sm text-[var(--muted)] leading-relaxed line-clamp-3">
+                        {pDesc}
+                      </p>
+                    </div>
+                    <div class="pt-4 border-t border-[var(--line)] flex items-center justify-between gap-2">
+                      <div class="flex flex-wrap gap-1.5">
+                        {tags.slice(0, 3).map((tag) => (
+                          <span class="px-2.5 py-0.5 rounded-full border border-[var(--line)] bg-[var(--surface-alt)] font-mono-label text-[10px] text-[var(--muted)]">
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                      <span class="font-mono-label text-xs text-[var(--ink)] group-hover:text-[var(--band-accent)] shrink-0">
+                        ↗
+                      </span>
+                    </div>
+                  </div>
+                </a>
+              );
+            })}
+          </div>
+          <p id="work-empty" class="hidden text-center py-14 text-sm text-[var(--muted)]">
+            {isZh ? "该标签下暂无作品。" : "No projects match this filter."}
+          </p>
+        </>
+      )}
+    </div>
+  </section>
+</StudioLayout>
+
+<script>
+  const setupWorkFilter = () => {
+    const grid = document.getElementById("work-grid");
+    // astro:page-load also fires on the first load, so guard against binding twice.
+    if (!grid || grid.dataset.filterReady === "true") return;
+    grid.dataset.filterReady = "true";
+    // Layout changed: let the motion engine re-measure scroll triggers and reveal
+    // cards that a filter just un-hid.
+    const notifyLayout = () => window.dispatchEvent(new CustomEvent("studio:layout-change"));
+    const cards = Array.from(grid.querySelectorAll<HTMLElement>("[data-work-card]"));
+    const tagBtns = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-work-tag]"));
+    const colBtns = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-work-cols]"));
+    const empty = document.getElementById("work-empty");
+
+    tagBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tag = btn.dataset.workTag || "__all";
+        tagBtns.forEach((b) => b.classList.toggle("is-active", b === btn));
+        let visible = 0;
+        cards.forEach((card) => {
+          const tags = (card.dataset.tags || "").split(",").filter(Boolean);
+          const match = tag === "__all" || tags.includes(tag);
+          card.hidden = !match;
+          if (match) visible++;
+        });
+        empty?.classList.toggle("hidden", visible > 0);
+        notifyLayout();
+      });
+    });
+
+    colBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cols = btn.dataset.workCols === "3" ? 3 : 2;
+        colBtns.forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle("is-active", on);
+          b.setAttribute("aria-pressed", String(on));
+        });
+        grid.classList.toggle("lg:grid-cols-3", cols === 3);
+        notifyLayout();
+      });
+    });
+  };
+  document.addEventListener("astro:page-load", setupWorkFilter);
+  setupWorkFilter();
+</script>
+
+<style>
+  .work-filter {
+    padding: 0.45rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .work-filter:hover {
+    color: var(--ink);
+    border-color: var(--band-accent);
+  }
+  .work-filter.is-active {
+    background: var(--band-accent);
+    border-color: var(--band-accent);
+    color: var(--band-accent-on);
+  }
+  .col-btn {
+    padding: 0.34rem 0.72rem;
+    border-radius: 999px;
+    font-size: 10.5px;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .col-btn.is-active {
+    background: var(--ink);
+    color: var(--bg);
+  }
+</style>

@@ -1,0 +1,31 @@
+---
+const googleId = import.meta.env.PUBLIC_GA4_ID;
+const umamiId = import.meta.env.PUBLIC_UMAMI_ID;
+const googleScriptUrl = googleId
+  ? `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(googleId)}`
+  : undefined;
+---
+
+{googleScriptUrl && (
+  <script async is:inline src={googleScriptUrl}></script>
+)}
+{googleId && (
+  <script define:vars={{ googleId }}>
+    const queue = (window.dataLayer ??= []);
+    function track() {
+      queue.push(arguments);
+    }
+
+    track("js", new Date());
+    track("config", googleId);
+  </script>
+)}
+
+{umamiId && (
+  <script
+    is:inline
+    defer
+    data-website-id={umamiId}
+    src="https://cloud.umami.is/script.js"
+  ></script>
+)}

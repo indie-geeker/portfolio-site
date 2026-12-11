@@ -1,0 +1,36 @@
+---
+import StudioLayout from "../layouts/StudioLayout.astro";
+import { DEFAULT_SITE_SETTINGS } from "../lib/content/settings";
+
+const settings = DEFAULT_SITE_SETTINGS;
+---
+
+<StudioLayout
+  title="404 · Page Not Found / 页面未找到"
+  description="The requested page could not be found. / 你访问的页面不存在或已被移动。"
+  locale="en"
+  settings={settings}
+  noindex
+  showNewsletter={false}
+>
+  <section class="band-light surface-textured pt-40 pb-32 min-h-[70vh] flex items-center">
+    <div class="studio-wrap max-w-2xl space-y-6">
+      <p class="font-mono-label text-[var(--band-accent)]">/ ERROR 404</p>
+      <h1 class="display-hero">
+        Page not found<span class="dot-accent">.</span>
+      </h1>
+      <p class="text-base text-[var(--muted)] leading-relaxed">
+        The link may be outdated or moved to a localized route.<br />
+        页面不存在或已迁移至新的双语路径，请从以下入口继续浏览。
+      </p>
+      <div class="flex flex-wrap gap-3 pt-2">
+        <a href="/zh/" class="studio-btn studio-btn--solid">
+          <span>进入中文首页 →</span>
+        </a>
+        <a href="/en/" class="studio-btn">
+          <span>English Home →</span>
+        </a>
+      </div>
+    </div>
+  </section>
+</StudioLayout>

@@ -1,0 +1,1172 @@
+---
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import { listInquiries, listSubscribers } from "../../lib/server/leads";
+import { notificationChannels } from "../../lib/server/notify";
+
+export const prerender = false;
+const inquiries = listInquiries();
+const subscribers = listSubscribers();
+const channels = notificationChannels();
+const unreadCount = inquiries.filter((i) => !i.read_at && i.status !== "archived").length;
+const initialTab = Astro.url.searchParams.get("tab") === "subscribers" ? "subscribers" : "inquiries";
+
+// Embedded as inert JSON; "<" is escaped so message text can never close the tag.
+const payload = JSON.stringify({ inquiries, subscribers }).replace(/</g, "\\u003c");
+---
+
+<AdminLayout title="收件箱">
+  <div class="topline">
+    <div>
+      <p class="page-kicker">Inquiries &amp; Audience</p>
+      <h1>收件箱</h1>
+      <p class="muted">
+        合作表单提交的业务线索与博客订阅名单。打开询盘即标为已读，可批量归档或删除。
+      </p>
+    </div>
+    <div class="actions">
+      {subscribers.length > 0 && (
+        <a href="/api/admin/subscribers/export" class="button btn-pill">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" x2="12" y1="15" y2="3" /></svg>
+          导出订阅 CSV
+        </a>
+      )}
+    </div>
+  </div>
+
+  <div class="inbox-switch tabs" role="tablist" aria-label="收件箱分类">
+    <button type="button" role="tab" id="tab-inquiries" aria-controls="view-inquiries" aria-selected={initialTab === "inquiries" ? "true" : "false"} data-view-tab="inquiries">
+      合作询盘 <span class="tab-count" data-count="unread">{unreadCount || inquiries.length}</span>
+    </button>
+    <button type="button" role="tab" id="tab-subscribers" aria-controls="view-subscribers" aria-selected={initialTab === "subscribers" ? "true" : "false"} data-view-tab="subscribers">
+      邮件订阅 <span class="tab-count" data-count="subscribers">{subscribers.length}</span>
+    </button>
+  </div>
+
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
+
+  <div class:list={["notify-bar", { "is-off": channels.length === 0 }]}>
+    <span class="notify-bar__dot" aria-hidden="true"></span>
+    {channels.length ? (
+      <span>新询盘提醒已开启：<b>{channels.join(" · ")}</b></span>
+    ) : (
+      <span>
+        新询盘提醒未开启——在服务器环境变量中设置 <code>NOTIFY_WEBHOOK_URL</code>（飞书 / 企业微信 / 钉钉 / Slack / Discord / 通用 Webhook）或 <code>RESEND_API_KEY</code> + <code>NOTIFY_EMAIL_TO</code>（邮件）后重启即可。
+      </span>
+    )}
+    {channels.length > 0 && (
+      <button type="button" class="mini-btn" id="notify-test">发送测试通知</button>
+    )}
+  </div>
+
+  <section id="view-inquiries" class="inbox" role="tabpanel" aria-labelledby="tab-inquiries" hidden={initialTab !== "inquiries"}>
+    <div class="inbox-list panel">
+      <div class="inbox-list__head">
+        <div class="filter-pills inbox-filters" role="group" aria-label="按状态筛选询盘">
+          <button type="button" class="filter-pill is-active" data-filter="inbox">收件中 <span class="filter-pill__count" data-filter-count="inbox"></span></button>
+          <button type="button" class="filter-pill" data-filter="unread">未读 <span class="filter-pill__count" data-filter-count="unread"></span></button>
+          <button type="button" class="filter-pill" data-filter="in-progress">跟进中</button>
+          <button type="button" class="filter-pill" data-filter="replied">已回复</button>
+          <button type="button" class="filter-pill" data-filter="archived">已归档 <span class="filter-pill__count" data-filter-count="archived"></span></button>
+        </div>
+        <div class="search-wrap inbox-search">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
+          <input type="search" class="filter-search" id="inbox-search" placeholder="搜索姓名、公司、邮箱或内容…" aria-label="搜索询盘" />
+        </div>
+        <div class="bulk-bar" data-bulk-bar>
+          <label class="bulk-check">
+            <input type="checkbox" id="select-all" aria-label="全选当前列表" />
+            <span data-selection-label>全选</span>
+          </label>
+          <div class="bulk-actions" data-bulk-actions hidden>
+            <button type="button" class="mini-btn" data-bulk="read">标为已读</button>
+            <button type="button" class="mini-btn" data-bulk="unread">标为未读</button>
+            <button type="button" class="mini-btn" data-bulk="archive" data-bulk-archive>归档</button>
+            <button type="button" class="mini-btn danger" data-bulk="delete">删除</button>
+          </div>
+          <span class="kbd-hint inbox-keys" aria-hidden="true"><kbd>J</kbd><kbd>K</kbd> 切换 <kbd>E</kbd> 归档</span>
+        </div>
+      </div>
+      <ul class="inbox-items" id="inbox-items" role="listbox" aria-label="询盘列表"></ul>
+      <p class="inbox-empty" id="inbox-empty" hidden></p>
+    </div>
+
+    <article class="inbox-reader panel" id="inbox-reader" aria-live="polite">
+      <div class="reader-empty" id="reader-empty">
+        <span class="reader-empty__mark" aria-hidden="true">/</span>
+        <p class="empty-state__title">选择一条询盘</p>
+        <p class="muted">访客在前台提交合作表单后，线索会出现在左侧列表。</p>
+      </div>
+      <div class="reader" id="reader" hidden>
+        <header class="reader-head">
+          <div class="reader-who">
+            <p class="panel-eyebrow" data-r="received"></p>
+            <h2 class="reader-name"><span data-r="name"></span><span class="reader-company" data-r="company"></span></h2>
+            <a class="reader-email" data-r="email"></a>
+          </div>
+          <div class="reader-tools">
+            <a class="button primary mini-btn" data-r="reply">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 17 4 12 9 7" /><path d="M20 18v-2a4 4 0 0 0-4-4H4" /></svg>
+              回复邮件
+            </a>
+            <button type="button" class="mini-btn" data-r-action="toggle-read">标为未读</button>
+            <button type="button" class="mini-btn" data-r-action="toggle-archive">归档</button>
+            <button type="button" class="mini-btn danger" data-inq-delete="" data-r-action="delete">删除</button>
+          </div>
+        </header>
+
+        <dl class="reader-meta">
+          <div><dt>合作方向</dt><dd data-r="scopes"></dd></div>
+          <div><dt>期望周期</dt><dd data-r="timeline"></dd></div>
+          <div><dt>其他联系</dt><dd data-r="channel"></dd></div>
+          <div><dt>语言 · 来源</dt><dd data-r="locale"></dd></div>
+        </dl>
+
+        <div class="reader-message" data-r="message"></div>
+
+        <form class="reader-follow" id="reader-follow">
+          <p class="panel-eyebrow">跟进记录 · 仅后台可见</p>
+          <div class="reader-follow__row">
+            <label>
+              状态
+              <select id="reader-status" aria-label="状态">
+                <option value="new">新消息</option>
+                <option value="in-progress">跟进中</option>
+                <option value="replied">已回复</option>
+                <option value="archived">已归档</option>
+              </select>
+            </label>
+            <label class="reader-notes">
+              备注
+              <textarea id="reader-notes" rows="3" maxlength="2000" placeholder="记录报价、沟通进度或下一步…" aria-label="备注"></textarea>
+            </label>
+          </div>
+          <div class="reader-follow__foot">
+            <small class="muted" data-r="updated"></small>
+            <button type="submit" class="primary btn-pill mini-btn" data-inq-save="">保存跟进</button>
+          </div>
+        </form>
+      </div>
+    </article>
+  </section>
+
+  <section id="view-subscribers" class="panel" role="tabpanel" aria-labelledby="tab-subscribers" hidden={initialTab !== "subscribers"}>
+    <div class="panel-header">
+      <div>
+        <p class="panel-eyebrow">Newsletter</p>
+        <h2>邮件订阅名单 <span class="badge" data-count="subscribers">{subscribers.length}</span></h2>
+      </div>
+      <div class="search-wrap">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
+        <input type="search" class="filter-search" id="sub-search" placeholder="搜索邮箱…" aria-label="搜索订阅邮箱" />
+      </div>
+    </div>
+    <div class="sub-table" id="sub-table" role="table" aria-label="订阅者">
+      <div class="sub-row sub-row--head" role="row">
+        <span role="columnheader">邮箱</span>
+        <span role="columnheader">语言</span>
+        <span role="columnheader">来源</span>
+        <span role="columnheader">订阅时间</span>
+        <span role="columnheader"><span class="sr-only">操作</span></span>
+      </div>
+      <div id="sub-rows"></div>
+    </div>
+    <p class="inbox-empty" id="sub-empty" hidden>暂无订阅者。读者在页脚或文章末尾订阅后将显示在这里。</p>
+  </section>
+
+  <script is:inline type="application/json" id="inbox-data" set:html={payload}></script>
+</AdminLayout>
+
+<script>
+  import { api, notice, toast } from "../../scripts/admin-client";
+
+  type Status = "new" | "in-progress" | "replied" | "archived";
+  interface Inquiry {
+    id: string;
+    scopes: string[];
+    message: string;
+    timeline: string;
+    name: string;
+    email: string;
+    company: string;
+    channel: string;
+    locale: string;
+    status: Status;
+    notes: string;
+    read_at: string | null;
+    created_at: string;
+    updated_at: string;
+  }
+  interface Subscriber {
+    id: string;
+    email: string;
+    locale: string;
+    source: string;
+    status: string;
+    created_at: string;
+  }
+
+  const SCOPE_LABELS: Record<string, string> = {
+    fullstack: "全栈开发",
+    "custom-software": "软件定制",
+    advisory: "技术顾问",
+    "remote-role": "远程岗位",
+    website: "官网 / 展示站",
+    other: "其他合作",
+  };
+  const STATUS_LABELS: Record<Status, string> = {
+    new: "新消息",
+    "in-progress": "跟进中",
+    replied: "已回复",
+    archived: "已归档",
+  };
+
+  const data = JSON.parse(document.querySelector("#inbox-data")!.textContent || "{}") as {
+    inquiries: Inquiry[];
+    subscribers: Subscriber[];
+  };
+  let inquiries = data.inquiries;
+  let subscribers = data.subscribers;
+
+  const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) =>
+    root.querySelector<T>(sel)!;
+  const el = (tag: string, cls = "", text = "") => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text) node.textContent = text;
+    return node;
+  };
+
+  const rtf = new Intl.RelativeTimeFormat("zh-CN", { numeric: "auto" });
+  const relTime = (iso: string) => {
+    const t = new Date(iso).getTime();
+    const diff = t - Date.now();
+    const abs = Math.abs(diff);
+    if (abs < 60_000) return "刚刚";
+    if (abs < 3_600_000) return rtf.format(Math.round(diff / 60_000), "minute");
+    if (abs < 86_400_000) return rtf.format(Math.round(diff / 3_600_000), "hour");
+    if (abs < 7 * 86_400_000) return rtf.format(Math.round(diff / 86_400_000), "day");
+    return new Date(t).toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" });
+  };
+  const fullTime = (iso: string) =>
+    new Date(iso).toLocaleString("zh-CN", { dateStyle: "medium", timeStyle: "short" });
+  const isUnread = (i: Inquiry) => !i.read_at && i.status !== "archived";
+
+  // ---------- state ----------
+  let filter: "inbox" | "unread" | Status = "inbox";
+  let query = "";
+  let activeId: string | null = new URLSearchParams(location.search).get("id");
+  const selected = new Set<string>();
+
+  const visible = () =>
+    inquiries.filter((i) => {
+      const passFilter =
+        filter === "inbox"
+          ? i.status !== "archived"
+          : filter === "unread"
+            ? isUnread(i)
+            : i.status === filter;
+      if (!passFilter) return false;
+      if (!query) return true;
+      return [i.name, i.company, i.email, i.message, i.notes, i.channel]
+        .join(" ")
+        .toLowerCase()
+        .includes(query);
+    });
+
+  const syncCounts = () => {
+    const unread = inquiries.filter(isUnread).length;
+    const set = (sel: string, value: number | string) =>
+      document.querySelectorAll<HTMLElement>(sel).forEach((n) => (n.textContent = String(value)));
+    set('[data-filter-count="inbox"]', inquiries.filter((i) => i.status !== "archived").length);
+    set('[data-filter-count="unread"]', unread || "");
+    set('[data-filter-count="archived"]', inquiries.filter((i) => i.status === "archived").length || "");
+    set('[data-count="unread"]', unread || inquiries.length);
+    set('[data-count="subscribers"]', subscribers.length);
+    // Sidebar badge
+    const navLink = document.querySelector<HTMLElement>('.section-nav a[href="/admin/leads"]');
+    if (navLink) {
+      let badge = navLink.querySelector<HTMLElement>(".nav-count");
+      if (!unread) badge?.remove();
+      else {
+        if (!badge) {
+          badge = el("span", "nav-count");
+          navLink.append(badge);
+        }
+        badge.textContent = String(unread);
+      }
+    }
+  };
+
+  // ---------- list ----------
+  const listEl = $("#inbox-items");
+  const emptyEl = $("#inbox-empty");
+
+  const renderList = () => {
+    const rows = visible();
+    for (const id of [...selected]) if (!rows.some((r) => r.id === id)) selected.delete(id);
+    listEl.replaceChildren(
+      ...rows.map((inq) => {
+        const li = el("li", "inbox-item");
+        li.dataset.inquiryId = inq.id;
+        li.setAttribute("role", "option");
+        li.setAttribute("aria-selected", String(inq.id === activeId));
+        li.classList.toggle("is-active", inq.id === activeId);
+        li.classList.toggle("is-unread", isUnread(inq));
+        li.tabIndex = inq.id === activeId ? 0 : -1;
+
+        const check = document.createElement("input");
+        check.type = "checkbox";
+        check.className = "inbox-item__check";
+        check.checked = selected.has(inq.id);
+        check.setAttribute("aria-label", `选择 ${inq.name}`);
+        check.addEventListener("click", (e) => e.stopPropagation());
+        check.addEventListener("change", () => {
+          if (check.checked) selected.add(inq.id);
+          else selected.delete(inq.id);
+          syncBulk();
+        });
+
+        const body = el("div", "inbox-item__body");
+        const head = el("div", "inbox-item__head");
+        head.append(el("strong", "", inq.name), el("time", "inbox-item__time", relTime(inq.created_at)));
+        const sub = el(
+          "div",
+          "inbox-item__sub",
+          [inq.company, inq.scopes.map((s) => SCOPE_LABELS[s] || s).join(" · ")].filter(Boolean).join(" — "),
+        );
+        const excerpt = el("p", "inbox-item__excerpt", inq.message);
+        body.append(head, sub, excerpt);
+        if (inq.status !== "new") {
+          const tag = el("span", `badge inbox-item__status is-${inq.status}`, STATUS_LABELS[inq.status]);
+          head.append(tag);
+        }
+
+        li.append(check, body);
+        li.addEventListener("click", () => open(inq.id));
+        return li;
+      }),
+    );
+    emptyEl.hidden = rows.length > 0;
+    if (!rows.length)
+      emptyEl.textContent = query
+        ? "没有匹配的询盘，换个关键词试试。"
+        : filter === "unread"
+          ? "全部已读，干得漂亮。"
+          : inquiries.length
+            ? "这个分类下暂时没有询盘。"
+            : "暂无询盘记录。访客在前台提交合作表单后，线索会自动保存到这里。";
+    syncBulk();
+    syncCounts();
+  };
+
+  // ---------- bulk ----------
+  const selectAll = $<HTMLInputElement>("#select-all");
+  const syncBulk = () => {
+    const rows = visible();
+    const n = selected.size;
+    $("[data-bulk-actions]").hidden = n === 0;
+    $("[data-selection-label]").textContent = n ? `已选 ${n} 条` : "全选";
+    selectAll.checked = n > 0 && n === rows.length;
+    selectAll.indeterminate = n > 0 && n < rows.length;
+    const archiveBtn = $("[data-bulk-archive]");
+    archiveBtn.textContent = filter === "archived" ? "取消归档" : "归档";
+    archiveBtn.dataset.bulk = filter === "archived" ? "unarchive" : "archive";
+  };
+  selectAll.addEventListener("change", () => {
+    selected.clear();
+    if (selectAll.checked) visible().forEach((i) => selected.add(i.id));
+    renderList();
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-bulk]").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      const action = btn.dataset.bulk as "read" | "unread" | "archive" | "unarchive" | "delete";
+      const ids = [...selected];
+      if (!ids.length) return;
+      if (action === "delete" && !confirm(`确定永久删除选中的 ${ids.length} 条询盘？删除后无法恢复。`)) return;
+      btn.disabled = true;
+      try {
+        await api("/inquiries/bulk", { method: "POST", body: JSON.stringify({ ids, action }) });
+        const now = new Date().toISOString();
+        if (action === "delete") inquiries = inquiries.filter((i) => !selected.has(i.id));
+        else
+          inquiries = inquiries.map((i) => {
+            if (!selected.has(i.id)) return i;
+            if (action === "read") return { ...i, read_at: i.read_at || now };
+            if (action === "unread") return { ...i, read_at: null };
+            if (action === "archive") return { ...i, status: "archived", read_at: i.read_at || now };
+            return i.status === "archived" ? { ...i, status: "in-progress" } : i;
+          });
+        selected.clear();
+        if (activeId && !inquiries.some((i) => i.id === activeId)) activeId = null;
+        renderList();
+        renderReader();
+        const verbs = { read: "标为已读", unread: "标为未读", archive: "归档", unarchive: "移回收件中", delete: "删除" };
+        toast(`已${verbs[action]} ${ids.length} 条询盘`);
+      } catch (e) {
+        toast((e as Error).message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }),
+  );
+
+  // ---------- reader ----------
+  const reader = $("#reader");
+  const readerEmpty = $("#reader-empty");
+  const r = (key: string) => $(`[data-r="${key}"]`, reader);
+  const statusSelect = $<HTMLSelectElement>("#reader-status");
+  const notesInput = $<HTMLTextAreaElement>("#reader-notes");
+
+  const patch = async (id: string, body: Partial<Pick<Inquiry, "status" | "notes">> & { read?: boolean }) => {
+    const res = await api(`/inquiries/${id}`, { method: "PUT", body: JSON.stringify(body) });
+    const updated = res.inquiry as Inquiry;
+    inquiries = inquiries.map((i) => (i.id === id ? updated : i));
+    return updated;
+  };
+
+  const renderReader = () => {
+    const inq = inquiries.find((i) => i.id === activeId);
+    reader.hidden = !inq;
+    readerEmpty.hidden = !!inq;
+    if (!inq) return;
+    r("received").textContent = `收到于 ${fullTime(inq.created_at)}`;
+    r("name").textContent = inq.name;
+    r("company").textContent = inq.company ? ` · ${inq.company}` : "";
+    const email = r("email") as HTMLAnchorElement;
+    email.textContent = inq.email;
+    email.href = `mailto:${inq.email}`;
+    const subject = inq.locale === "en" ? "Re: Your project inquiry" : "回复：你的合作咨询";
+    (r("reply") as HTMLAnchorElement).href =
+      `mailto:${encodeURIComponent(inq.email)}?subject=${encodeURIComponent(subject)}`;
+    const scopes = r("scopes");
+    scopes.replaceChildren(...inq.scopes.map((s) => el("span", "badge", SCOPE_LABELS[s] || s)));
+    r("timeline").textContent = inq.timeline || "—";
+    r("channel").textContent = inq.channel || "—";
+    r("locale").textContent = `${inq.locale === "en" ? "English" : "中文"} · 合作表单`;
+    r("message").textContent = inq.message;
+    statusSelect.value = inq.status;
+    notesInput.value = inq.notes;
+    r("updated").textContent = inq.updated_at !== inq.created_at ? `最近更新 ${relTime(inq.updated_at)}` : "";
+    $('[data-r-action="toggle-read"]', reader).textContent = isUnread(inq) ? "标为已读" : "标为未读";
+    $('[data-r-action="toggle-archive"]', reader).textContent =
+      inq.status === "archived" ? "取消归档" : "归档";
+    $("[data-inq-delete]", reader).dataset.inqDelete = inq.id;
+    $("[data-inq-save]", reader).dataset.inqSave = inq.id;
+  };
+
+  const open = async (id: string, focus = true) => {
+    activeId = id;
+    const url = new URL(location.href);
+    url.searchParams.set("id", id);
+    url.searchParams.delete("tab");
+    history.replaceState(null, "", url);
+    renderList();
+    renderReader();
+    if (focus) listEl.querySelector<HTMLElement>(`[data-inquiry-id="${id}"]`)?.focus({ preventScroll: true });
+    const inq = inquiries.find((i) => i.id === id);
+    if (inq && !inq.read_at) {
+      try {
+        await patch(id, { read: true });
+        renderList();
+        renderReader();
+      } catch {
+        // marking read is best-effort; the next open retries
+      }
+    }
+  };
+
+  reader.addEventListener("click", async (e) => {
+    const btn = (e.target as Element).closest<HTMLButtonElement>("[data-r-action]");
+    const inq = inquiries.find((i) => i.id === activeId);
+    if (!btn || !inq) return;
+    const action = btn.dataset.rAction;
+    btn.disabled = true;
+    try {
+      if (action === "toggle-read") {
+        await patch(inq.id, { read: isUnread(inq) });
+        toast(isUnread(inq) ? "已标为已读" : "已标为未读");
+      } else if (action === "toggle-archive") {
+        const archived = inq.status === "archived";
+        await patch(inq.id, { status: archived ? "in-progress" : "archived" });
+        toast(archived ? "已移回收件中" : "已归档");
+      } else if (action === "delete") {
+        if (!confirm("确定永久删除这条询盘记录？")) return;
+        await api(`/inquiries/${inq.id}`, { method: "DELETE" });
+        const idx = visible().findIndex((i) => i.id === inq.id);
+        inquiries = inquiries.filter((i) => i.id !== inq.id);
+        const next = visible()[idx] || visible()[idx - 1];
+        activeId = next?.id || null;
+        notice("");
+        toast("已删除询盘记录");
+      }
+      renderList();
+      renderReader();
+    } catch (err) {
+      toast((err as Error).message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $<HTMLFormElement>("#reader-follow").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!activeId) return;
+    const btn = $<HTMLButtonElement>("[data-inq-save]", reader);
+    btn.disabled = true;
+    try {
+      await patch(activeId, { status: statusSelect.value as Status, notes: notesInput.value });
+      renderList();
+      renderReader();
+      toast("跟进状态与备注已保存");
+    } catch (err) {
+      toast((err as Error).message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // ---------- filters, search, keyboard ----------
+  document.querySelectorAll<HTMLButtonElement>("[data-filter]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      filter = btn.dataset.filter as typeof filter;
+      document
+        .querySelectorAll("[data-filter]")
+        .forEach((b) => b.classList.toggle("is-active", b === btn));
+      selected.clear();
+      renderList();
+    }),
+  );
+  $<HTMLInputElement>("#inbox-search").addEventListener("input", (e) => {
+    query = (e.target as HTMLInputElement).value.trim().toLowerCase();
+    renderList();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if ($("#view-inquiries").hidden) return;
+    const t = e.target as HTMLElement;
+    if (t.closest("input, textarea, select, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
+    const rows = visible();
+    const idx = rows.findIndex((i) => i.id === activeId);
+    if (e.key === "j" || e.key === "ArrowDown") {
+      e.preventDefault();
+      const next = rows[Math.min(idx + 1, rows.length - 1)];
+      if (next) open(next.id);
+    } else if (e.key === "k" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const prev = rows[Math.max(idx - 1, 0)];
+      if (prev) open(prev.id);
+    } else if (e.key === "e" && activeId) {
+      $<HTMLButtonElement>('[data-r-action="toggle-archive"]', reader).click();
+    }
+  });
+
+  // ---------- subscribers ----------
+  const subRows = $("#sub-rows");
+  let subQuery = "";
+  const renderSubs = () => {
+    const rows = subscribers.filter((s) => !subQuery || s.email.includes(subQuery));
+    subRows.replaceChildren(
+      ...rows.map((s) => {
+        const row = el("div", "sub-row");
+        row.setAttribute("role", "row");
+        row.dataset.subId = s.id;
+        const remove = el("button", "mini-btn danger", "移除") as HTMLButtonElement;
+        remove.type = "button";
+        remove.dataset.subDelete = s.id;
+        remove.addEventListener("click", async () => {
+          if (!confirm(`确定移除订阅邮箱 ${s.email}？`)) return;
+          remove.disabled = true;
+          try {
+            await api(`/subscribers/${s.id}`, { method: "DELETE" });
+            subscribers = subscribers.filter((x) => x.id !== s.id);
+            renderSubs();
+            syncCounts();
+            toast("已移除订阅邮箱");
+          } catch (err) {
+            toast((err as Error).message, true);
+            remove.disabled = false;
+          }
+        });
+        const cells = [
+          el("strong", "sub-email", s.email),
+          el("span", "mono", s.locale),
+          el("span", "mono", s.source),
+          el("time", "mono", new Date(s.created_at).toLocaleDateString("zh-CN")),
+          remove,
+        ];
+        cells.forEach((c) => c.setAttribute("role", "cell"));
+        row.append(...cells);
+        return row;
+      }),
+    );
+    $("#sub-empty").hidden = subscribers.length > 0;
+    $("#sub-table").hidden = subscribers.length === 0;
+  };
+  $<HTMLInputElement>("#sub-search").addEventListener("input", (e) => {
+    subQuery = (e.target as HTMLInputElement).value.trim().toLowerCase();
+    renderSubs();
+  });
+
+  // ---------- view tabs ----------
+  const showView = (view: "inquiries" | "subscribers") => {
+    document.querySelectorAll<HTMLButtonElement>("[data-view-tab]").forEach((t) =>
+      t.setAttribute("aria-selected", String(t.dataset.viewTab === view)),
+    );
+    $("#view-inquiries").hidden = view !== "inquiries";
+    $("#view-subscribers").hidden = view !== "subscribers";
+    const url = new URL(location.href);
+    if (view === "subscribers") url.searchParams.set("tab", "subscribers");
+    else url.searchParams.delete("tab");
+    history.replaceState(null, "", url);
+  };
+  document.querySelectorAll<HTMLButtonElement>("[data-view-tab]").forEach((t) =>
+    t.addEventListener("click", () => showView(t.dataset.viewTab as "inquiries" | "subscribers")),
+  );
+
+  // ---------- notification test ----------
+  document.querySelector<HTMLButtonElement>("#notify-test")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    btn.disabled = true;
+    try {
+      const res = await api("/notifications/test", { method: "POST", body: "{}" });
+      const results = res.results as { channel: string; ok: boolean; detail?: string }[];
+      const failed = results.filter((r) => !r.ok);
+      if (!failed.length) toast(`测试通知已发送：${results.map((r) => r.channel).join("、")}`);
+      else toast(`发送失败：${failed.map((r) => `${r.channel}（${r.detail}）`).join("；")}`, true, 6000);
+    } catch (err) {
+      toast((err as Error).message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // ---------- boot ----------
+  if (activeId && !inquiries.some((i) => i.id === activeId)) activeId = null;
+  const linked = inquiries.find((i) => i.id === activeId);
+  if (linked?.status === "archived") {
+    filter = "archived";
+    document.querySelectorAll("[data-filter]").forEach((b) =>
+      b.classList.toggle("is-active", (b as HTMLElement).dataset.filter === "archived"),
+    );
+  }
+  if (!activeId) activeId = visible()[0]?.id ?? null;
+  renderList();
+  renderReader();
+  renderSubs();
+  if (activeId && !inquiries.find((i) => i.id === activeId)?.read_at) open(activeId, false);
+</script>
+
+<style is:global>
+  .inbox-switch {
+    margin: 0 0 18px;
+  }
+
+  .notify-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: -6px 0 18px;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--paper);
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .notify-bar b {
+    color: var(--ink);
+  }
+
+  .notify-bar code {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--accent);
+  }
+
+  .notify-bar > span:nth-child(2) {
+    flex: 1;
+    min-width: 240px;
+  }
+
+  .notify-bar__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--live-dot);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--live-dot) 22%, transparent);
+  }
+
+  .notify-bar.is-off {
+    border-color: var(--warn-border);
+    background: var(--warn-bg);
+  }
+
+  .notify-bar.is-off .notify-bar__dot {
+    background: var(--warn-dot);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn-dot) 22%, transparent);
+  }
+
+  .tab-count {
+    margin-left: 4px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    opacity: 0.7;
+  }
+
+  /* Mail-client layout: list and reader share one fixed height and scroll inside. */
+  .inbox {
+    --inbox-h: max(560px, calc(100vh - 240px));
+    display: grid;
+    grid-template-columns: minmax(300px, 400px) minmax(0, 1fr);
+    gap: 18px;
+    align-items: stretch;
+    height: var(--inbox-h);
+  }
+
+  .inbox > .panel {
+    margin-top: 0;
+  }
+
+  .inbox-items:empty {
+    display: none;
+  }
+
+  .inbox-list {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .inbox-list__head {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .inbox-filters {
+    align-self: flex-start;
+    max-width: 100%;
+  }
+
+  .inbox-filters .filter-pill {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .inbox-search {
+    width: 100%;
+  }
+
+  .bulk-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-height: 30px;
+  }
+
+  .bulk-check {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .bulk-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .bulk-actions .mini-btn {
+    min-height: 28px;
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+
+  .inbox-keys {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--muted-light);
+  }
+
+  .bulk-actions:not([hidden]) ~ .inbox-keys {
+    display: none;
+  }
+
+  .inbox-items {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 6px;
+    overflow-y: auto;
+    list-style: none;
+  }
+
+  .inbox-item {
+    position: relative;
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px 12px 12px 10px;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: background-color 0.22s var(--ease-expo);
+  }
+
+  .inbox-item + .inbox-item {
+    margin-top: 2px;
+  }
+
+  .inbox-item:hover {
+    background: var(--surface-hover);
+  }
+
+  .inbox-item:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .inbox-item.is-active {
+    background: var(--surface-subtle);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+
+  .inbox-item__check {
+    margin-top: 3px;
+  }
+
+  .inbox-item__body {
+    min-width: 0;
+  }
+
+  .inbox-item__head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .inbox-item__head strong {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ink-secondary);
+    font-family: var(--font-display);
+    font-size: 14.5px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .inbox-item.is-unread .inbox-item__head strong {
+    color: var(--ink);
+    font-weight: 700;
+  }
+
+  .inbox-item.is-unread .inbox-item__head strong::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    vertical-align: 2px;
+  }
+
+  .inbox-item__time {
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .inbox-item__status {
+    order: 3;
+    min-height: 18px;
+    padding: 0 7px;
+    font-size: 9.5px;
+  }
+
+  .inbox-item__status.is-in-progress {
+    border-color: var(--warn-border);
+    background: var(--warn-bg);
+    color: var(--warn-ink);
+  }
+
+  .inbox-item__status.is-replied {
+    border-color: var(--live-border);
+    background: var(--live-bg);
+    color: var(--live-ink);
+  }
+
+  .inbox-item__sub {
+    margin-top: 2px;
+    overflow: hidden;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.04em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .inbox-item__excerpt {
+    display: -webkit-box;
+    margin: 4px 0 0;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .inbox-item.is-unread .inbox-item__excerpt {
+    color: var(--ink-secondary);
+  }
+
+  .inbox-empty {
+    flex: 1;
+    margin: 0;
+    padding: 40px 24px;
+    color: var(--muted);
+    font-size: 13.5px;
+    text-align: center;
+  }
+
+  /* Reader */
+  .inbox-reader {
+    min-height: 0;
+    padding: clamp(20px, 2.6vw, 32px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .reader-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    min-height: 320px;
+    text-align: center;
+  }
+
+  .reader-empty__mark {
+    font-family: var(--font-mono);
+    font-size: 64px;
+    font-weight: 600;
+    line-height: 1;
+    color: var(--accent);
+    opacity: 0.85;
+  }
+
+  .reader-empty .muted {
+    margin: 0;
+    font-size: 13.5px;
+  }
+
+  .reader-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .reader-name {
+    display: block;
+    margin: 2px 0 4px;
+    font-size: clamp(1.45rem, 2.4vw, 1.9rem);
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+  }
+
+  .reader-company {
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  .reader-email {
+    font-family: var(--font-mono);
+    font-size: 13px;
+  }
+
+  .reader-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .reader-meta {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+    margin: 18px 0;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+
+  .reader-meta div {
+    padding: 12px 14px;
+    border-left: 1px solid var(--border);
+  }
+
+  .reader-meta div:first-child {
+    border-left: 0;
+  }
+
+  .reader-meta dt {
+    margin-bottom: 4px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .reader-meta dd {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .reader-message {
+    padding: 4px 0 22px;
+    color: var(--ink);
+    font-size: 15.5px;
+    line-height: 1.8;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .reader-follow {
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface-subtle);
+  }
+
+  .reader-follow__row {
+    display: grid;
+    grid-template-columns: 170px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .reader-follow label {
+    margin-bottom: 0;
+  }
+
+  .reader-follow__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+  }
+
+  .reader-follow__foot small {
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+
+  /* Subscribers */
+  .sub-row {
+    display: grid;
+    grid-template-columns: minmax(0, 2.2fr) 0.7fr 1fr 1fr auto;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 8px;
+    border-top: 1px solid var(--border);
+    font-size: 13.5px;
+  }
+
+  .sub-row--head {
+    border-top: 0;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .sub-row:not(.sub-row--head):hover {
+    background: var(--surface-hover);
+  }
+
+  .sub-email {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+  }
+
+  .sub-row .mono {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  @media (max-width: 1100px) {
+    .reader-meta {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .reader-meta div:nth-child(3) {
+      border-left: 0;
+    }
+
+    .reader-meta div:nth-child(n + 3) {
+      border-top: 1px solid var(--border);
+    }
+  }
+
+  @media (max-width: 900px) {
+    .inbox {
+      grid-template-columns: 1fr;
+      height: auto;
+    }
+
+    .inbox-items {
+      max-height: 46vh;
+    }
+
+    .inbox-reader {
+      overflow: visible;
+    }
+
+    .reader-follow__row {
+      grid-template-columns: 1fr;
+    }
+
+    .sub-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .sub-row > :nth-child(2),
+    .sub-row > :nth-child(3),
+    .sub-row > :nth-child(4) {
+      display: none;
+    }
+  }
+</style>
