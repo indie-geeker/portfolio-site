@@ -24,7 +24,7 @@ pnpm dev
 - 双语页面位于 `src/pages/[lang]/`，网站默认文案位于 `src/lib/content/settings.ts`。
 - 后台内容及上传资源保存在 `CONTENT_DATA_DIR`。仓库内的 Markdown 文章与 MDX 产品分别位于 `src/content/blog/` 和 `src/content/projects/`。
 - 从 [环境变量示例](.env.example) 查看可用配置。生产环境将 `PUBLIC_SITE_URL` 和 `APP_ORIGIN` 设置为同一个 HTTPS 源地址，并为 `CONTENT_DATA_DIR` 配置持久化目录。
-- 生产环境执行 `pnpm build`、`pnpm db:migrate` 和 `pnpm start:server`。容器配置见 [Docker Compose](deploy/compose.yaml)。
+- 生产环境执行 `pnpm build`、`pnpm db:migrate` 和 `pnpm start:server`。容器配置见 [Docker Compose](deploy/compose.yaml)，完整的打包、Ubuntu、宝塔面板与 Nginx 部署说明见 [部署指南](deploy/DEPLOYMENT.md)。
 
 ## 许可证
 

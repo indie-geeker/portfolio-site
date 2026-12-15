@@ -32,5 +32,10 @@ test("older stored settings without new sections get defaults and no repairs", (
   assert.equal(settings.profile.brandEn, "Legacy");
   assert.deepEqual(settings.hero, DEFAULT_SITE_SETTINGS.hero);
   assert.deepEqual(settings.about, DEFAULT_SITE_SETTINGS.about);
+  assert.equal(settings.modules.footer, true);
+  assert.equal(settings.profile.icpEnabled, false);
+  assert.equal(settings.profile.icpZhOnly, true);
+  assert.equal(settings.profile.icpNumber, "");
+  assert.equal(settings.profile.icpUrl, "https://beian.miit.gov.cn/");
   assert.deepEqual(repairs, []);
 });

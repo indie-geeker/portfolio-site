@@ -17,36 +17,68 @@ const { settings, version, repairs } = readSiteSettings();
 </AdminLayout>
 
 <style is:global>
-  /* ---------- Layout: editor + sticky live preview ---------- */
+  /* ---------- Layout: editor + equal-height live preview ---------- */
   .sm-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
-    align-items: start;
+    align-items: stretch;
   }
 
   .sm-layout.has-preview {
+    --sm-preview-max: max(420px, calc(100vh - 96px));
     grid-template-columns: minmax(0, 1fr) minmax(360px, 0.95fr);
   }
 
   .sm-editor {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
+  }
+
+  .sm-layout.has-preview .sm-editor > .panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sm-layout.has-preview .sm-editor > .panel > .empty-state {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .sm-layout.has-preview .sm-editor > .sm-stack {
+    flex: 1;
+  }
+
+  .sm-layout.has-preview .sm-editor > .sm-stack > .panel:last-child {
+    flex: 1;
   }
 
   .sm-preview-col {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
-  }
-
-  .sm-preview-sticky {
-    position: sticky;
-    top: 76px;
+    min-height: min(calc(var(--sm-preview-max) + 32px), 760px);
     padding: 16px;
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     background: var(--paper);
+    box-shadow: var(--shadow-card);
+  }
+
+  .sm-preview-sticky {
+    position: sticky;
+    top: 74px;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: var(--sm-preview-max);
   }
 
   .sm-preview-head {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -392,6 +424,11 @@ const { settings, version, repairs } = readSiteSettings();
     gap: 12px;
   }
 
+  .sm-two-cols > .sm-label,
+  .sm-three-cols > .sm-label {
+    justify-content: space-between;
+  }
+
   .sm-label {
     margin: 0;
   }
@@ -531,12 +568,26 @@ const { settings, version, repairs } = readSiteSettings();
       grid-template-columns: 1fr;
     }
 
+    .sm-layout.has-preview .sm-editor > .panel,
+    .sm-layout.has-preview .sm-editor > .sm-stack,
+    .sm-layout.has-preview .sm-editor > .sm-stack > .panel:last-child {
+      flex: none;
+    }
+
     .sm-preview-col {
       order: -1;
+      min-height: 0;
     }
 
     .sm-preview-sticky {
       position: static;
+      flex: none;
+      max-height: none;
+    }
+
+    .sm-preview-sticky .pv-viewport {
+      flex: none;
+      height: min(56vh, 520px);
     }
   }
 

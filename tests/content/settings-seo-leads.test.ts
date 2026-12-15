@@ -158,6 +158,7 @@ test("admin settings configure theme preset, accent color, socials and module vi
   updated.modules.products = false;
   updated.modules.blog = false;
   updated.modules.services = false;
+  updated.modules.footer = false;
   updated.socials = [
     {
       id: "custom-x",
@@ -192,6 +193,7 @@ test("admin settings configure theme preset, accent color, socials and module vi
   assert.doesNotMatch(html, /id="home-work-heading"/);
   assert.doesNotMatch(html, /id="home-blog-heading"/);
   assert.doesNotMatch(html, /id="home-services-heading"/);
+  assert.doesNotMatch(html, /class="studio-footer/);
   assert.match(html, /https:\/\/x\.com\/customhandle/);
   assert.match(html, /@customhandle/);
   assert.doesNotMatch(html, /未发布主页测试|example\.com\/social-draft/);
@@ -203,6 +205,49 @@ test("admin settings configure theme preset, accent color, socials and module vi
   // Restore defaults
   const restore = await adminApi("/settings", "PUT", DEFAULT_SITE_SETTINGS);
   assert.equal(restore.response.status, 200);
+  const restoredHtml = await (await fetch(`${site.origin}/zh/`)).text();
+  assert.match(restoredHtml, /class="studio-footer/);
+});
+
+test("domain ICP filing visibility supports Chinese-only mode and homepage footer display", async () => {
+  await adminApi("/session");
+  await adminApi("/login", "POST", { username: "owner", password: site.password });
+
+  // 1. Enabled + zhOnly + full dark footer on
+  const zhOnly = structuredClone(DEFAULT_SITE_SETTINGS);
+  zhOnly.profile.icpEnabled = true;
+  zhOnly.profile.icpZhOnly = true;
+  zhOnly.profile.icpNumber = "京ICP备2026000001号-1";
+  assert.equal((await adminApi("/settings", "PUT", zhOnly)).response.status, 200);
+
+  const zhHtml = await (await fetch(`${site.origin}/zh/`)).text();
+  assert.match(zhHtml, /class="studio-footer/);
+  assert.match(zhHtml, /京ICP备2026000001号-1/);
+  assert.match(zhHtml, /https:\/\/beian\.miit\.gov\.cn\//);
+  const enHtml = await (await fetch(`${site.origin}/en/`)).text();
+  assert.doesNotMatch(enHtml, /京ICP备2026000001号-1/);
+
+  // 2. Enabled + both locales + dark footer hidden -> minimal homepage ICP bar remains
+  const bothLocalesMinimal = structuredClone(zhOnly);
+  bothLocalesMinimal.profile.icpZhOnly = false;
+  bothLocalesMinimal.modules.footer = false;
+  assert.equal((await adminApi("/settings", "PUT", bothLocalesMinimal)).response.status, 200);
+
+  const zhMinimal = await (await fetch(`${site.origin}/zh/`)).text();
+  assert.doesNotMatch(zhMinimal, /class="studio-footer/);
+  assert.match(zhMinimal, /class="studio-icp-bar/);
+  assert.match(zhMinimal, /京ICP备2026000001号-1/);
+  const enMinimal = await (await fetch(`${site.origin}/en/`)).text();
+  assert.match(enMinimal, /class="studio-icp-bar/);
+  assert.match(enMinimal, /京ICP备2026000001号-1/);
+
+  // 3. Reject unsafe javascript: URL
+  const badUrl = structuredClone(zhOnly);
+  badUrl.profile.icpUrl = "javascript:alert(1)";
+  assert.equal((await adminApi("/settings", "PUT", badUrl)).response.status, 422);
+
+  // Restore defaults
+  assert.equal((await adminApi("/settings", "PUT", DEFAULT_SITE_SETTINGS)).response.status, 200);
 });
 
 test("settings saves are rejected with 409 when the stored version moved on", async () => {

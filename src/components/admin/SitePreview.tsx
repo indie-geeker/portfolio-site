@@ -3,6 +3,7 @@ import {
   aboutPhotoId,
   isPublishedSocialLink,
   renderRichText,
+  shouldShowIcp,
   type SiteSettings,
   type resolveThemeTokens,
 } from "../../lib/content/settings";
@@ -94,6 +95,7 @@ export default function SitePreview({ settings, tokens, dirty, page = "home", on
   const brand = isZh ? profile.brandZh : profile.brandEn;
   const heroTitle = (isZh ? profile.heroTitleZh : profile.heroTitleEn).split("\n");
   const footerHeadline = (isZh ? profile.footerHeadlineZh : profile.footerHeadlineEn).split("\n");
+  const showIcp = shouldShowIcp(profile, locale);
   const socials = settings.socials.filter(isPublishedSocialLink);
   const voices = settings.voices.filter((v) => v.enabled);
 
@@ -444,24 +446,37 @@ export default function SitePreview({ settings, tokens, dirty, page = "home", on
               </>
               )}
 
-              <footer className="pv-band pv-dark pv-keep-dark pv-footer">
-                <div className="pv-footer__top">
-                  <strong className="pv-display-sm">
-                    {footerHeadline.map((line, i) => (
-                      <span key={i} className="pv-line">
-                        {line}
-                      </span>
-                    ))}
-                  </strong>
-                  {modules.newsletter && (
-                    <div className="pv-newsletter">
-                      <span className="pv-mono">{t("订阅更新", "Newsletter")}</span>
-                      <span className="pv-input">you@example.com</span>
+              {modules.footer && (
+                <footer className="pv-band pv-dark pv-keep-dark pv-footer">
+                  <div className="pv-footer__top">
+                    <strong className="pv-display-sm">
+                      {footerHeadline.map((line, i) => (
+                        <span key={i} className="pv-line">
+                          {line}
+                        </span>
+                      ))}
+                    </strong>
+                    {modules.newsletter && (
+                      <div className="pv-newsletter">
+                        <span className="pv-mono">{t("订阅更新", "Newsletter")}</span>
+                        <span className="pv-input">you@example.com</span>
+                      </div>
+                    )}
+                  </div>
+                  {showIcp && (
+                    <div className="pv-footer__meta">
+                      <span className="pv-icp">{profile.icpNumber}</span>
                     </div>
                   )}
-                </div>
-                <div className="pv-wordmark">{profile.footerWordmark || "INDIEGEEKER"}</div>
-              </footer>
+                  <div className="pv-wordmark">{profile.footerWordmark || "INDIEGEEKER"}</div>
+                </footer>
+              )}
+
+              {!modules.footer && page === "home" && showIcp && (
+                <footer className="pv-band pv-light pv-icp-bar">
+                  <span className="pv-icp">{profile.icpNumber}</span>
+                </footer>
+              )}
             </div>
           </div>
         </div>

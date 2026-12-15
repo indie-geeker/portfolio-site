@@ -88,7 +88,7 @@ export async function login(username: string, password: string) {
   db.prepare("DELETE FROM login_limits").run();
 }
 export function minAdminPasswordLength() {
-  return process.env.NODE_ENV === "production" ? 12 : 4;
+  return process.env.NODE_ENV === "production" ? 8 : 4;
 }
 export async function setAdmin(
   username: string,

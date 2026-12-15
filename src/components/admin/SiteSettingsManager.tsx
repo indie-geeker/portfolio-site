@@ -642,7 +642,7 @@ export default function SiteSettingsManager({ initialSettings, initialVersion, r
           {(
             [
               ["content", "核心内容与栏目入口"],
-              ["home", "首页视觉与叙事板块"],
+              ["home", "页面视觉与全局结构"],
               ["conversion", "商业服务与获客渠道"],
             ] as const
           ).map(([group, title]) => (
@@ -672,6 +672,66 @@ export default function SiteSettingsManager({ initialSettings, initialVersion, r
               </div>
             </section>
           ))}
+
+          <section className="panel">
+            <h2>域名备案显示（ICP）</h2>
+            <div className="sm-module-grid">
+              <label
+                className={`sm-module-card ${settings.profile.icpEnabled ? "is-on" : "is-off"}`}
+              >
+                <div className="sm-module-text">
+                  <strong>显示域名备案号</strong>
+                  <small>
+                    开启并填写备案号后在首页页脚悬挂；关闭深色页脚时仍保留极简底部备案栏。
+                  </small>
+                </div>
+                <input
+                  type="checkbox"
+                  className="sm-switch"
+                  checked={settings.profile.icpEnabled}
+                  onChange={(e) => updateProfile({ icpEnabled: e.target.checked })}
+                />
+              </label>
+              <label
+                className={`sm-module-card ${settings.profile.icpZhOnly ? "is-on" : "is-off"}`}
+              >
+                <div className="sm-module-text">
+                  <strong>仅在中文页面显示</strong>
+                  <small>
+                    开启后仅中文版（/zh/）显示备案号，英文版（/en/）自动隐藏。
+                  </small>
+                </div>
+                <input
+                  type="checkbox"
+                  className="sm-switch"
+                  checked={settings.profile.icpZhOnly}
+                  onChange={(e) => updateProfile({ icpZhOnly: e.target.checked })}
+                />
+              </label>
+            </div>
+            <div className="sm-two-cols" style={{ marginTop: 12 }}>
+              <label className="sm-label">
+                域名备案号
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={settings.profile.icpNumber}
+                  placeholder="例如：京ICP备2026000001号-1"
+                  onChange={(e) => updateProfile({ icpNumber: e.target.value })}
+                />
+              </label>
+              <label className="sm-label">
+                备案查询链接
+                <input
+                  type="url"
+                  maxLength={500}
+                  value={settings.profile.icpUrl}
+                  placeholder="https://beian.miit.gov.cn/"
+                  onChange={(e) => updateProfile({ icpUrl: e.target.value })}
+                />
+              </label>
+            </div>
+          </section>
         </div>
       )}
 
@@ -1031,6 +1091,62 @@ export default function SiteSettingsManager({ initialSettings, initialVersion, r
                   value={settings.profile.timezone}
                   placeholder="Asia/Shanghai"
                   onChange={(e) => updateProfile({ timezone: e.target.value })}
+                />
+              </label>
+            </div>
+          </section>
+
+          <section className="panel">
+            <h2>域名备案信息（ICP）</h2>
+            <div className="hs-checks">
+              <label className="sm-check">
+                <input
+                  type="checkbox"
+                  checked={settings.profile.icpEnabled}
+                  onChange={(e) =>
+                    updateProfile({ icpEnabled: e.target.checked })
+                  }
+                />
+                <span>
+                  <strong>在首页页脚显示域名备案号</strong>
+                  <small>
+                    开启并填写备案号后生效；即使关闭「全站深色页脚」，首页底部仍会保留极简备案栏。
+                  </small>
+                </span>
+              </label>
+              <label className="sm-check">
+                <input
+                  type="checkbox"
+                  checked={settings.profile.icpZhOnly}
+                  onChange={(e) =>
+                    updateProfile({ icpZhOnly: e.target.checked })
+                  }
+                />
+                <span>
+                  <strong>仅在中文页面显示</strong>
+                  <small>开启后仅在中文页面（/zh/）展示，英文页面（/en/）不显示。</small>
+                </span>
+              </label>
+            </div>
+            <div className="sm-two-cols">
+              <label className="sm-label">
+                域名备案号
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={settings.profile.icpNumber}
+                  placeholder="例如：京ICP备2026000001号-1"
+                  onChange={(e) => updateProfile({ icpNumber: e.target.value })}
+                />
+              </label>
+              <label className="sm-label">
+                备案查询链接（默认指向工信部）
+                <input
+                  type="url"
+                  maxLength={500}
+                  value={settings.profile.icpUrl}
+                  placeholder="https://beian.miit.gov.cn/"
+                  onChange={(e) => updateProfile({ icpUrl: e.target.value })}
                 />
               </label>
             </div>

@@ -6,6 +6,8 @@ services:
       args:
         PUBLIC_SITE_URL: ${APP_ORIGIN:?Set APP_ORIGIN to the HTTPS site origin}
         PUBLIC_SITE_NAME: ${PUBLIC_SITE_NAME:-独立极客}
+        PUBLIC_GA4_ID: ${PUBLIC_GA4_ID:-}
+        PUBLIC_UMAMI_ID: ${PUBLIC_UMAMI_ID:-}
     environment:
       APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN}
       CONTENT_DATA_DIR: /data
@@ -16,7 +18,7 @@ services:
       NOTIFY_EMAIL_TO: ${NOTIFY_EMAIL_TO:-}
       NOTIFY_EMAIL_FROM: ${NOTIFY_EMAIL_FROM:-}
     ports:
-      - "127.0.0.1:4321:4321"
+      - "127.0.0.1:${HOST_PORT:-4321}:4321"
     volumes:
       - content:/data
     restart: unless-stopped

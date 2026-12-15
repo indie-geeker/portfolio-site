@@ -24,7 +24,7 @@ The dev server runs at `http://localhost:4321` and applies database migrations b
 - Localized pages are in `src/pages/[lang]/`. Default copy lives in `src/lib/content/settings.ts`.
 - The admin stores content and uploads in `CONTENT_DATA_DIR`. Markdown articles and MDX products can also live in `src/content/blog/` and `src/content/projects/`.
 - See the [example environment file](.env.example) for configuration. In production, set `PUBLIC_SITE_URL` and `APP_ORIGIN` to the same HTTPS origin and point `CONTENT_DATA_DIR` to a persistent directory.
-- Run `pnpm build`, `pnpm db:migrate`, and `pnpm start:server` in production. See [Docker Compose](deploy/compose.yaml) for the container setup.
+- Run `pnpm build`, `pnpm db:migrate`, and `pnpm start:server` in production. See [Docker Compose](deploy/compose.yaml) for the container setup and the [Deployment Guide (Chinese)](deploy/DEPLOYMENT.md) for packaging, Ubuntu, Baota Panel, and Nginx instructions.
 
 ## License
 

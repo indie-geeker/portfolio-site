@@ -251,6 +251,7 @@ export const modulesSchema = z.object({
   newsletter: z.boolean().default(true),
   contact: z.boolean().default(true),
   about: z.boolean().default(true),
+  footer: z.boolean().default(true),
 });
 
 export type ModuleVisibility = z.infer<typeof modulesSchema>;
@@ -393,9 +394,35 @@ export const siteProfileSchema = z.object({
     .max(160)
     .default("Have a project or role?\nLet’s talk."),
   footerWordmark: z.string().trim().max(40).default("INDIEGEEKER"),
+  icpEnabled: z.boolean().default(false),
+  icpZhOnly: z.boolean().default(true),
+  icpNumber: z.string().trim().max(80).default(""),
+  icpUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .default("https://beian.miit.gov.cn/")
+    .refine(safeOptionalUrl, "备案查询链接格式无效"),
 });
 
 export type SiteProfileConfig = z.infer<typeof siteProfileSchema>;
+
+/** Whether the domain ICP filing number should be displayed for the given locale. */
+export function shouldShowIcp(
+  profile: Pick<SiteProfileConfig, "icpEnabled" | "icpZhOnly" | "icpNumber">,
+  locale: string,
+): boolean {
+  if (!profile.icpEnabled || !profile.icpNumber.trim()) return false;
+  if (profile.icpZhOnly && locale !== "zh-CN" && locale !== "zh") return false;
+  return true;
+}
+
+/** Normalized target URL for the ICP filing link, or null when unlinked. */
+export function resolveIcpHref(url: string): string | null {
+  const trimmed = url.trim();
+  if (!trimmed || trimmed === "#") return null;
+  return trimmed;
+}
 
 /** First-screen (hero) copy, portrait and SEO lines. Defaults equal the previous hard-coded text. */
 const shortText = (max: number) => z.string().trim().max(max);
@@ -896,6 +923,12 @@ export const MODULE_META: readonly {
     key: "process",
     labelZh: "合作流程交互刻度盘",
     descZh: "01–05 交互式轨道流程步骤，建立专业可控的交付信任感。",
+    group: "home",
+  },
+  {
+    key: "footer",
+    labelZh: "全站深色页脚",
+    descZh: "控制全站底部的深色页脚区域（含返回顶部、合作宣言、快捷导航、时钟、版权控制栏与巨幅字标；关闭后页脚订阅卡片一并隐藏）。",
     group: "home",
   },
   {

@@ -1,7 +1,12 @@
 ---
 import type { Locale } from "../lib/i18n";
 import { localePath } from "../lib/i18n";
-import { isPublishedSocialLink, type SiteSettings } from "../lib/content/settings";
+import {
+  isPublishedSocialLink,
+  resolveIcpHref,
+  shouldShowIcp,
+  type SiteSettings,
+} from "../lib/content/settings";
 import NewsletterBox from "./interactive/NewsletterBox";
 import SocialIcon from "./SocialIcon.astro";
 
@@ -19,6 +24,9 @@ const year = new Date().getFullYear();
 const brandName = isZh ? profile.brandZh : profile.brandEn;
 const headlineLines = (isZh ? profile.footerHeadlineZh : profile.footerHeadlineEn).split("\n");
 const enabledSocials = socials.filter(isPublishedSocialLink);
+const showIcpLink = shouldShowIcp(profile, locale);
+const icpNumber = profile.icpNumber.trim();
+const icpHref = resolveIcpHref(profile.icpUrl);
 
 const navLinks = [
   { label: isZh ? "首页" : "Home", href: localePath(locale, "/"), show: true },
@@ -210,6 +218,21 @@ const serviceLinks = [
         <span>© {year} {profile.brandEn}. All rights reserved.</span>
         <a href="/rss.xml" class="hover:text-white transition-colors">RSS</a>
         <a href="/sitemap-index.xml" class="hover:text-white transition-colors">Sitemap</a>
+        {showIcpLink && (
+          icpHref ? (
+            <a
+              href={icpHref}
+              target={icpHref.startsWith("http") ? "_blank" : undefined}
+              rel={icpHref.startsWith("http") ? "noopener noreferrer" : undefined}
+              data-icp-link
+              class="hover:text-white transition-colors"
+            >
+              {icpNumber}
+            </a>
+          ) : (
+            <span data-icp-link>{icpNumber}</span>
+          )
+        )}
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
