@@ -35,7 +35,18 @@ test("older stored settings without new sections get defaults and no repairs", (
   assert.equal(settings.modules.footer, true);
   assert.equal(settings.profile.icpEnabled, false);
   assert.equal(settings.profile.icpZhOnly, true);
-  assert.equal(settings.profile.icpNumber, "");
+  assert.equal(settings.profile.icpSubjectNumber, "");
+  assert.equal(settings.profile.icpServiceNumber, "");
   assert.equal(settings.profile.icpUrl, "https://beian.miit.gov.cn/");
   assert.deepEqual(repairs, []);
+
+  // Legacy single icpNumber migrates cleanly without repair warnings.
+  const migratedService = repairSettings({ profile: { icpNumber: "京ICP备2026000001号-1" } });
+  assert.equal(migratedService.settings.profile.icpServiceNumber, "京ICP备2026000001号-1");
+  assert.equal(migratedService.settings.profile.icpSubjectNumber, "");
+  assert.deepEqual(migratedService.repairs, []);
+  const migratedSubject = repairSettings({ profile: { icpNumber: "京ICP备2026000001号" } });
+  assert.equal(migratedSubject.settings.profile.icpSubjectNumber, "京ICP备2026000001号");
+  assert.equal(migratedSubject.settings.profile.icpServiceNumber, "");
+  assert.deepEqual(migratedSubject.repairs, []);
 });

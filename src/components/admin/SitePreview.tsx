@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   aboutPhotoId,
+  getVisibleIcpEntries,
   isPublishedSocialLink,
   renderRichText,
-  shouldShowIcp,
   type SiteSettings,
   type resolveThemeTokens,
 } from "../../lib/content/settings";
@@ -95,7 +95,7 @@ export default function SitePreview({ settings, tokens, dirty, page = "home", on
   const brand = isZh ? profile.brandZh : profile.brandEn;
   const heroTitle = (isZh ? profile.heroTitleZh : profile.heroTitleEn).split("\n");
   const footerHeadline = (isZh ? profile.footerHeadlineZh : profile.footerHeadlineEn).split("\n");
-  const showIcp = shouldShowIcp(profile, locale);
+  const icpEntries = getVisibleIcpEntries(profile, locale);
   const socials = settings.socials.filter(isPublishedSocialLink);
   const voices = settings.voices.filter((v) => v.enabled);
 
@@ -463,18 +463,30 @@ export default function SitePreview({ settings, tokens, dirty, page = "home", on
                       </div>
                     )}
                   </div>
-                  {showIcp && (
+                  {icpEntries.length > 0 && (
                     <div className="pv-footer__meta">
-                      <span className="pv-icp">{profile.icpNumber}</span>
+                      <span className="pv-icp-list">
+                        {icpEntries.map((entry) => (
+                          <span key={entry.kind} className="pv-icp">
+                            {entry.number}
+                          </span>
+                        ))}
+                      </span>
                     </div>
                   )}
                   <div className="pv-wordmark">{profile.footerWordmark || "INDIEGEEKER"}</div>
                 </footer>
               )}
 
-              {!modules.footer && page === "home" && showIcp && (
+              {!modules.footer && page === "home" && icpEntries.length > 0 && (
                 <footer className="pv-band pv-light pv-icp-bar">
-                  <span className="pv-icp">{profile.icpNumber}</span>
+                  <span className="pv-icp-list">
+                    {icpEntries.map((entry) => (
+                      <span key={entry.kind} className="pv-icp">
+                        {entry.number}
+                      </span>
+                    ))}
+                  </span>
                 </footer>
               )}
             </div>

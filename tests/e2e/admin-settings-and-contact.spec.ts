@@ -61,16 +61,43 @@ test("admin configures theme preset, accent color, module visibility & socials, 
   await expect(page.locator(".pv-footer")).toHaveCount(0);
 
   await page.locator(".sm-module-card", { hasText: "显示域名备案号" }).locator("input").check();
-  await page.getByLabel("域名备案号", { exact: true }).fill("沪ICP备2026001234号");
+  await page.getByLabel("主体备案号", { exact: true }).fill("沪ICP备2026001234号");
+  await page.getByLabel("服务备案号", { exact: true }).fill("沪ICP备2026001234号-1");
   await expect(page.locator(".pv-icp-bar")).toContainText("沪ICP备2026001234号");
+  await expect(page.locator(".pv-icp-bar")).toContainText("沪ICP备2026001234号-1");
   await page.locator('.pv-seg[aria-label="预览语言"]').getByRole("button", { name: "EN" }).click();
   await expect(page.locator(".pv-icp-bar")).toHaveCount(0);
   await page.locator('.pv-seg[aria-label="预览语言"]').getByRole("button", { name: "中" }).click();
-  await expect(page.locator(".pv-icp-bar")).toContainText("沪ICP备2026001234号");
+  await expect(page.locator(".pv-icp-bar")).toContainText("沪ICP备2026001234号-1");
 
-  // Save settings
-  await page.getByRole("button", { name: /保存设置/ }).click();
+  // Scroll to bottom so .admin-footer overlaps the bottom viewport, and verify the floating dock buttons are clickable
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const dock = page.locator(".sm-dock");
+  await expect(dock).toBeVisible();
+  const dockDiscard = dock.getByRole("button", { name: "放弃" });
+  const dockSave = dock.getByRole("button", { name: /立即保存/ });
+  for (const btn of [dockDiscard, dockSave]) {
+    const isTopmost = await btn.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return Boolean(hit && (hit === el || el.contains(hit)));
+    });
+    expect(isTopmost).toBe(true);
+  }
+
+  // Save settings via the bottom floating dock
+  await dockSave.click();
   await expect(page.locator(".sm-toast")).toContainText("设置已保存");
+  await expect(dock).toHaveCount(0);
+
+  // Verify bottom floating dock "放弃" button also works when scrolled to the footer
+  const icpCard = page.locator(".sm-module-card", { hasText: "显示域名备案号" }).locator("input");
+  await icpCard.uncheck();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(dock).toBeVisible();
+  await dockDiscard.click();
+  await expect(dock).toHaveCount(0);
+  await expect(icpCard).toBeChecked();
 
   // 3. Verify live public site reflects preset, hidden modules & Chinese-only homepage ICP footer
   const pub = await page.context().newPage();
@@ -79,8 +106,9 @@ test("admin configures theme preset, accent color, module visibility & socials, 
   await expect(pub.locator("#faq")).toHaveCount(0);
   await expect(pub.locator('.header-links a[href="/zh/lab"]')).toHaveCount(0);
   await expect(pub.locator("footer.studio-footer")).toHaveCount(0);
-  await expect(pub.locator("footer.studio-icp-bar a[data-icp-link]")).toHaveText("沪ICP备2026001234号");
-  await expect(pub.locator("footer.studio-icp-bar a[data-icp-link]")).toHaveAttribute(
+  await expect(pub.locator('footer.studio-icp-bar a[data-icp-link="subject"]')).toHaveText("沪ICP备2026001234号");
+  await expect(pub.locator('footer.studio-icp-bar a[data-icp-link="service"]')).toHaveText("沪ICP备2026001234号-1");
+  await expect(pub.locator('footer.studio-icp-bar a[data-icp-link="service"]')).toHaveAttribute(
     "href",
     "https://beian.miit.gov.cn/",
   );

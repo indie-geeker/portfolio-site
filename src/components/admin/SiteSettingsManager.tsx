@@ -682,7 +682,7 @@ export default function SiteSettingsManager({ initialSettings, initialVersion, r
                 <div className="sm-module-text">
                   <strong>显示域名备案号</strong>
                   <small>
-                    开启并填写备案号后在首页页脚悬挂；关闭深色页脚时仍保留极简底部备案栏。
+                    统一控制主体备案号与服务备案号在首页页脚的显示；关闭深色页脚时仍保留极简底部备案栏。
                   </small>
                 </div>
                 <input
@@ -711,26 +711,36 @@ export default function SiteSettingsManager({ initialSettings, initialVersion, r
             </div>
             <div className="sm-two-cols" style={{ marginTop: 12 }}>
               <label className="sm-label">
-                域名备案号
+                主体备案号
                 <input
                   type="text"
                   maxLength={80}
-                  value={settings.profile.icpNumber}
-                  placeholder="例如：京ICP备2026000001号-1"
-                  onChange={(e) => updateProfile({ icpNumber: e.target.value })}
+                  value={settings.profile.icpSubjectNumber}
+                  placeholder="例如：京ICP备2026000001号"
+                  onChange={(e) => updateProfile({ icpSubjectNumber: e.target.value })}
                 />
               </label>
               <label className="sm-label">
-                备案查询链接
+                服务备案号
                 <input
-                  type="url"
-                  maxLength={500}
-                  value={settings.profile.icpUrl}
-                  placeholder="https://beian.miit.gov.cn/"
-                  onChange={(e) => updateProfile({ icpUrl: e.target.value })}
+                  type="text"
+                  maxLength={80}
+                  value={settings.profile.icpServiceNumber}
+                  placeholder="例如：京ICP备2026000001号-1"
+                  onChange={(e) => updateProfile({ icpServiceNumber: e.target.value })}
                 />
               </label>
             </div>
+            <label className="sm-label" style={{ marginTop: 12 }}>
+              备案查询链接
+              <input
+                type="url"
+                maxLength={500}
+                value={settings.profile.icpUrl}
+                placeholder="https://beian.miit.gov.cn/"
+                onChange={(e) => updateProfile({ icpUrl: e.target.value })}
+              />
+            </label>
           </section>
         </div>
       )}
@@ -1110,7 +1120,7 @@ export default function SiteSettingsManager({ initialSettings, initialVersion, r
                 <span>
                   <strong>在首页页脚显示域名备案号</strong>
                   <small>
-                    开启并填写备案号后生效；即使关闭「全站深色页脚」，首页底部仍会保留极简备案栏。
+                    统一控制主体备案号与服务备案号显示；即使关闭「全站深色页脚」，首页底部仍会保留极简备案栏。
                   </small>
                 </span>
               </label>
@@ -1130,26 +1140,36 @@ export default function SiteSettingsManager({ initialSettings, initialVersion, r
             </div>
             <div className="sm-two-cols">
               <label className="sm-label">
-                域名备案号
+                主体备案号
                 <input
                   type="text"
                   maxLength={80}
-                  value={settings.profile.icpNumber}
-                  placeholder="例如：京ICP备2026000001号-1"
-                  onChange={(e) => updateProfile({ icpNumber: e.target.value })}
+                  value={settings.profile.icpSubjectNumber}
+                  placeholder="例如：京ICP备2026000001号"
+                  onChange={(e) => updateProfile({ icpSubjectNumber: e.target.value })}
                 />
               </label>
               <label className="sm-label">
-                备案查询链接（默认指向工信部）
+                服务备案号
                 <input
-                  type="url"
-                  maxLength={500}
-                  value={settings.profile.icpUrl}
-                  placeholder="https://beian.miit.gov.cn/"
-                  onChange={(e) => updateProfile({ icpUrl: e.target.value })}
+                  type="text"
+                  maxLength={80}
+                  value={settings.profile.icpServiceNumber}
+                  placeholder="例如：京ICP备2026000001号-1"
+                  onChange={(e) => updateProfile({ icpServiceNumber: e.target.value })}
                 />
               </label>
             </div>
+            <label className="sm-label" style={{ marginTop: 12 }}>
+              备案查询链接（默认指向工信部）
+              <input
+                type="url"
+                maxLength={500}
+                value={settings.profile.icpUrl}
+                placeholder="https://beian.miit.gov.cn/"
+                onChange={(e) => updateProfile({ icpUrl: e.target.value })}
+              />
+            </label>
           </section>
         </div>
       )}

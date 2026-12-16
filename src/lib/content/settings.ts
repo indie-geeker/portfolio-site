@@ -396,7 +396,8 @@ export const siteProfileSchema = z.object({
   footerWordmark: z.string().trim().max(40).default("INDIEGEEKER"),
   icpEnabled: z.boolean().default(false),
   icpZhOnly: z.boolean().default(true),
-  icpNumber: z.string().trim().max(80).default(""),
+  icpSubjectNumber: z.string().trim().max(80).default(""),
+  icpServiceNumber: z.string().trim().max(80).default(""),
   icpUrl: z
     .string()
     .trim()
@@ -407,14 +408,54 @@ export const siteProfileSchema = z.object({
 
 export type SiteProfileConfig = z.infer<typeof siteProfileSchema>;
 
-/** Whether the domain ICP filing number should be displayed for the given locale. */
+export interface IcpEntry {
+  kind: "subject" | "service";
+  labelZh: string;
+  labelEn: string;
+  number: string;
+}
+
+/** Active ICP filing entries (subject + service) to render for the given locale. */
+export function getVisibleIcpEntries(
+  profile: Pick<
+    SiteProfileConfig,
+    "icpEnabled" | "icpZhOnly" | "icpSubjectNumber" | "icpServiceNumber"
+  >,
+  locale: string,
+): IcpEntry[] {
+  if (!profile.icpEnabled) return [];
+  if (profile.icpZhOnly && locale !== "zh-CN" && locale !== "zh") return [];
+  const entries: IcpEntry[] = [];
+  const subject = profile.icpSubjectNumber.trim();
+  const service = profile.icpServiceNumber.trim();
+  if (subject) {
+    entries.push({
+      kind: "subject",
+      labelZh: "主体备案号",
+      labelEn: "Subject ICP",
+      number: subject,
+    });
+  }
+  if (service) {
+    entries.push({
+      kind: "service",
+      labelZh: "服务备案号",
+      labelEn: "Service ICP",
+      number: service,
+    });
+  }
+  return entries;
+}
+
+/** Whether at least one domain ICP filing number should be displayed for the given locale. */
 export function shouldShowIcp(
-  profile: Pick<SiteProfileConfig, "icpEnabled" | "icpZhOnly" | "icpNumber">,
+  profile: Pick<
+    SiteProfileConfig,
+    "icpEnabled" | "icpZhOnly" | "icpSubjectNumber" | "icpServiceNumber"
+  >,
   locale: string,
 ): boolean {
-  if (!profile.icpEnabled || !profile.icpNumber.trim()) return false;
-  if (profile.icpZhOnly && locale !== "zh-CN" && locale !== "zh") return false;
-  return true;
+  return getVisibleIcpEntries(profile, locale).length > 0;
 }
 
 /** Normalized target URL for the ICP filing link, or null when unlinked. */

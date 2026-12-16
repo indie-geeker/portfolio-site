@@ -1,8 +1,9 @@
 name: Build & Push Docker Image to Tencent TCR (linux/amd64)
 
 on:
-  push:
-    branches: ["main"]
+  # 注意：GitHub Actions 美国机房直推腾讯云 TCR 个人版存在跨洋限流（约 2 KB/s），
+  # 国内服务器日常发版请改用本地构建推送（见 deploy/DEPLOYMENT.md 3.3 模式 B）。
+  # 此工作流改为仅手动触发，供海外仓库（如 GHCR）或手动测试使用，避免每次 git push 误触发超时。
   workflow_dispatch:
 
 permissions:

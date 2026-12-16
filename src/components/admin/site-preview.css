@@ -716,6 +716,14 @@
   border-top: 1px solid var(--line);
 }
 
+.pv-icp-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 18px;
+}
+
 .pv-icp {
   font-size: 13px;
   color: var(--muted);

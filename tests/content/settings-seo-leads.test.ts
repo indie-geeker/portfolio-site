@@ -209,25 +209,27 @@ test("admin settings configure theme preset, accent color, socials and module vi
   assert.match(restoredHtml, /class="studio-footer/);
 });
 
-test("domain ICP filing visibility supports Chinese-only mode and homepage footer display", async () => {
+test("domain ICP filing visibility supports subject/service numbers, Chinese-only mode, and homepage footer display", async () => {
   await adminApi("/session");
   await adminApi("/login", "POST", { username: "owner", password: site.password });
 
-  // 1. Enabled + zhOnly + full dark footer on
+  // 1. Single switch enabled + both subject & service ICP + zhOnly + full dark footer on
   const zhOnly = structuredClone(DEFAULT_SITE_SETTINGS);
   zhOnly.profile.icpEnabled = true;
   zhOnly.profile.icpZhOnly = true;
-  zhOnly.profile.icpNumber = "京ICP备2026000001号-1";
+  zhOnly.profile.icpSubjectNumber = "京ICP备2026000001号";
+  zhOnly.profile.icpServiceNumber = "京ICP备2026000001号-1";
   assert.equal((await adminApi("/settings", "PUT", zhOnly)).response.status, 200);
 
   const zhHtml = await (await fetch(`${site.origin}/zh/`)).text();
   assert.match(zhHtml, /class="studio-footer/);
-  assert.match(zhHtml, /京ICP备2026000001号-1/);
+  assert.match(zhHtml, /data-icp-link="subject"[^>]*>[\s\S]*?京ICP备2026000001号/);
+  assert.match(zhHtml, /data-icp-link="service"[^>]*>[\s\S]*?京ICP备2026000001号-1/);
   assert.match(zhHtml, /https:\/\/beian\.miit\.gov\.cn\//);
   const enHtml = await (await fetch(`${site.origin}/en/`)).text();
-  assert.doesNotMatch(enHtml, /京ICP备2026000001号-1/);
+  assert.doesNotMatch(enHtml, /京ICP备2026000001号/);
 
-  // 2. Enabled + both locales + dark footer hidden -> minimal homepage ICP bar remains
+  // 2. Enabled + both locales + dark footer hidden -> minimal homepage ICP bar shows both
   const bothLocalesMinimal = structuredClone(zhOnly);
   bothLocalesMinimal.profile.icpZhOnly = false;
   bothLocalesMinimal.modules.footer = false;
@@ -236,12 +238,21 @@ test("domain ICP filing visibility supports Chinese-only mode and homepage foote
   const zhMinimal = await (await fetch(`${site.origin}/zh/`)).text();
   assert.doesNotMatch(zhMinimal, /class="studio-footer/);
   assert.match(zhMinimal, /class="studio-icp-bar/);
-  assert.match(zhMinimal, /京ICP备2026000001号-1/);
+  assert.match(zhMinimal, /京ICP备2026000001号\s*<\/a>/);
+  assert.match(zhMinimal, /京ICP备2026000001号-1\s*<\/a>/);
   const enMinimal = await (await fetch(`${site.origin}/en/`)).text();
   assert.match(enMinimal, /class="studio-icp-bar/);
-  assert.match(enMinimal, /京ICP备2026000001号-1/);
+  assert.match(enMinimal, /京ICP备2026000001号\s*<\/a>/);
+  assert.match(enMinimal, /京ICP备2026000001号-1\s*<\/a>/);
 
-  // 3. Reject unsafe javascript: URL
+  // 3. Single switch off hides both subject & service numbers together
+  const disabled = structuredClone(bothLocalesMinimal);
+  disabled.profile.icpEnabled = false;
+  assert.equal((await adminApi("/settings", "PUT", disabled)).response.status, 200);
+  const zhOff = await (await fetch(`${site.origin}/zh/`)).text();
+  assert.doesNotMatch(zhOff, /studio-icp-bar|京ICP备2026000001号/);
+
+  // 4. Reject unsafe javascript: URL
   const badUrl = structuredClone(zhOnly);
   badUrl.profile.icpUrl = "javascript:alert(1)";
   assert.equal((await adminApi("/settings", "PUT", badUrl)).response.status, 422);

@@ -2,9 +2,9 @@
 import type { Locale } from "../lib/i18n";
 import { localePath } from "../lib/i18n";
 import {
+  getVisibleIcpEntries,
   isPublishedSocialLink,
   resolveIcpHref,
-  shouldShowIcp,
   type SiteSettings,
 } from "../lib/content/settings";
 import NewsletterBox from "./interactive/NewsletterBox";
@@ -24,8 +24,7 @@ const year = new Date().getFullYear();
 const brandName = isZh ? profile.brandZh : profile.brandEn;
 const headlineLines = (isZh ? profile.footerHeadlineZh : profile.footerHeadlineEn).split("\n");
 const enabledSocials = socials.filter(isPublishedSocialLink);
-const showIcpLink = shouldShowIcp(profile, locale);
-const icpNumber = profile.icpNumber.trim();
+const icpEntries = getVisibleIcpEntries(profile, locale);
 const icpHref = resolveIcpHref(profile.icpUrl);
 
 const navLinks = [
@@ -218,21 +217,24 @@ const serviceLinks = [
         <span>© {year} {profile.brandEn}. All rights reserved.</span>
         <a href="/rss.xml" class="hover:text-white transition-colors">RSS</a>
         <a href="/sitemap-index.xml" class="hover:text-white transition-colors">Sitemap</a>
-        {showIcpLink && (
+        {icpEntries.map((entry) => (
           icpHref ? (
             <a
               href={icpHref}
               target={icpHref.startsWith("http") ? "_blank" : undefined}
               rel={icpHref.startsWith("http") ? "noopener noreferrer" : undefined}
-              data-icp-link
+              data-icp-link={entry.kind}
+              title={isZh ? entry.labelZh : entry.labelEn}
               class="hover:text-white transition-colors"
             >
-              {icpNumber}
+              {entry.number}
             </a>
           ) : (
-            <span data-icp-link>{icpNumber}</span>
+            <span data-icp-link={entry.kind} title={isZh ? entry.labelZh : entry.labelEn}>
+              {entry.number}
+            </span>
           )
-        )}
+        ))}
       </div>
 
       <div class="flex flex-wrap items-center gap-2">

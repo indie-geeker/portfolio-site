@@ -64,6 +64,19 @@ export function repairSettings(raw: unknown): { settings: SiteSettings; repairs:
       if (parsed.success) target[key] = parsed.data;
       else repairs.push({ path: `${section}.${key}`, action: "default" });
     }
+    if (section === "profile") {
+      const legacyIcp = (stored as Record<string, unknown>).icpNumber;
+      if (
+        typeof legacyIcp === "string" &&
+        legacyIcp.trim() &&
+        !target.icpSubjectNumber &&
+        !target.icpServiceNumber
+      ) {
+        const cleaned = legacyIcp.trim().slice(0, 80);
+        if (/-\d+$/.test(cleaned)) target.icpServiceNumber = cleaned;
+        else target.icpSubjectNumber = cleaned;
+      }
+    }
   }
 
   const lists = [

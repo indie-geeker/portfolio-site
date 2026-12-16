@@ -724,8 +724,8 @@ html[data-surface="grain"] .surface-textured::before {
 }
 
 .admin-main {
+  /* Keep z-index auto so fixed descendants (e.g. settings save dock) are not trapped behind .admin-footer */
   position: relative;
-  z-index: 1;
   flex: 1;
   width: 100%;
   max-width: 1320px;
@@ -735,7 +735,6 @@ html[data-surface="grain"] .surface-textured::before {
 
 .admin-footer {
   position: relative;
-  z-index: 1;
   border-top: 1px solid var(--border);
   padding: 16px clamp(18px, 3vw, 40px);
 }

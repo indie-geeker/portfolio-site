@@ -52,13 +52,14 @@
 | --- | --- | --- | --- | --- |
 | **在线构建** | [3.1 Ubuntu 原生源码](#31-在线源码构建ubuntu-原生systemd) | Ubuntu 服务器可连 Git/npm；小内存机器可用“本地构 `dist/` + 增量 `rsync`” | 源码拉取 < 1 MB；或本地构建仅同步 `dist/` **1–3 MB** | 轻量省内存、无 Docker 开销 |
 | **在线构建** | [3.2 宝塔面板源码](#32-在线源码构建宝塔面板bt-panel) | 使用宝塔管理网站、SSL 与进程 | 源码拉取 < 1 MB | 可视化面板管理，需清理默认静态反代规则 |
-| **在线构建** | [3.3 Docker 在线（直建 / 镜像仓库 / CI）](#33-在线-docker-构建部署服务器构建--镜像仓库拉取) | 服务器有 Docker（**Mac 开发 + Ubuntu 线上最推荐走镜像仓库/CI**） | 首次 ~200 MB；**日常仅增量推拉 `dist/` 层 1–3 MB** | 环境彻底隔离、分层增量快、版本 tag 秒级回滚 |
+| **在线构建** | [3.3 Docker 在线（直建 / 镜像仓库 / CI）](#33-在线-docker-构建部署服务器构建--镜像仓库拉取) | 服务器有 Docker（**国内服务器最推荐模式 B 本机推腾讯云 TCR；海外服务器推荐模式 C 走 GHCR**） | 首次约 **141 MB**；**日常仅增量推拉 `dist/` 层 ~1 MB** | 环境彻底隔离、构建+推送约 25 秒、版本 tag 秒级回滚 |
 | **离线构建** | [4.1 离线源码压缩包](#41-离线源码打包部署发布包--ubuntu-原生--宝塔面板) | 服务器无外网/低配，部署到 Ubuntu 裸机或宝塔 | 每次全量包（含 Linux `node_modules`） | `current` 软链秒级切换与回滚 |
-| **离线构建** | [4.2 离线 Docker 镜像](#42-离线-docker-镜像构建部署mac-arm-导出--ubuntu-x86_64-导入) | 服务器完全无外网但装有 Docker（**纯离线跨架构最省心**） | 每次全量 `.tar.gz` 约 **190–200 MB** | 隔离 Node 与 glibc 差异，导入镜像即可运行 |
+| **离线构建** | [4.2 离线 Docker 镜像](#42-离线-docker-镜像构建部署mac-arm-导出--ubuntu-x86_64-导入) | 服务器完全无外网但装有 Docker（**纯离线跨架构最省心**） | 每次全量 `.tar.gz` 约 **140 MB** | 隔离 Node 与 glibc 差异，导入镜像即可运行 |
 
 > [!TIP]
-> **Mac ARM 开发机 → Ubuntu x86_64 生产服务器怎么选最省心？**
-> - **服务器能访问镜像仓库（GHCR / 阿里云 ACR / Docker Hub）**：优先 **[3.3 模式 C（GitHub Actions 自动构建）或模式 B（本机推仓）](#33-在线-docker-构建部署服务器构建--镜像仓库拉取)**。优化后的 `deploy/Dockerfile` 已把依赖层与 `dist/` 层分离，日常改代码只需增量推送/拉取 **1–3 MB**，不再每次全量传输 ~200 MB。
+> **Mac ARM 开发机 → Linux x86_64 生产服务器怎么选最省心？**
+> - **中国大陆服务器（如腾讯云）+ 国内宽带 Mac 开发机**：**最推荐 [3.3 模式 B（本机 `--load` + `docker push` 增量推腾讯云 TCR 个人版）](#33-在线-docker-构建部署服务器构建--镜像仓库拉取)**。镜像瘦身后首次推送仅 **141 MB**（几十秒），日常改代码仅增量推送 **~1 MB**（构+推全程 ~25 秒），腾讯云服务器同厂秒拉。**不建议**用 GitHub Actions 跨洋直推腾讯云 TCR 个人版（实测限流约 2 KB/s）。
+> - **海外服务器（可直连 `ghcr.io`）**：优先 **[3.3 模式 C（GitHub Actions 自动构建推 GHCR）](#33-在线-docker-构建部署服务器构建--镜像仓库拉取)**，本地 0 构建、0 上传。
 > - **单台低配 VPS（1–2 GB 内存）追求极简**：优先 **[3.1 Ubuntu 原生](#31-在线源码构建ubuntu-原生systemd)**，首次在服务器装好依赖，日常在 Mac 本机 `pnpm build` 后只 `rsync` 约 **1–3 MB** 的 `dist/` 目录并重启服务（**不要**同步本机 `node_modules`）。
 > - **目标服务器完全断网 / 内网隔离**：选 **[4.2 离线 Docker 镜像](#42-离线-docker-镜像构建部署mac-arm-导出--ubuntu-x86_64-导入)**。
 
@@ -463,16 +464,16 @@ sudo -u www bash -lc '
 ### 3.3 在线 Docker 构建部署（服务器构建 / 镜像仓库拉取）
 
 仓库内置已优化的多阶段 [deploy/Dockerfile](./Dockerfile) 与 [deploy/compose.yaml](./compose.yaml)，核心特性如下：
-- **五阶段分层构建**（`base` → `deps` → `prod-deps` / `build` → `runtime`）：通过 BuildKit 缓存挂载加速本地构建，`prod-deps` 阶段裁剪开发依赖（如 Playwright），并清理 `/root/.npm` 缓存。
-- **按变更频率拆层（镜像仓库增量仅 1–3 MB）**：运行阶段按 `node_modules`（依赖层）→ `migrations`/`scripts`/`src/lib/server`（维护脚本层）→ `dist/`（构建产物层，约 2.9 MB）顺序复制。日常仅改代码或内容推送至镜像仓库时，基础层与依赖层全部命中缓存，实际上传/拉取仅 **1–3 MB**。
+- **五阶段分层构建 + 生产依赖瘦身**（`base` → `deps` → `prod-deps` / `build` → `runtime`）：通过 BuildKit 缓存挂载加速本地构建；`package.json` 已将仅构建期依赖（`astro`、`typescript`、`three`、`tailwindcss`、`sass` 等）归入 `devDependencies`，经 `prod-deps` 裁剪后 `node_modules` 压缩层仅 **~27 MB**，完整镜像体积仅 **~141 MB**。
+- **按变更频率拆层（日常增量推拉仅 ~1 MB）**：运行阶段按 `node_modules`（依赖层）→ `migrations`/`scripts`/`src/lib/server`（维护脚本层）→ `dist/`（构建产物层，压缩后约 **0.8–1 MB**）顺序复制。日常修改页面/组件/文案后，基础层与依赖层 100% 命中 `Layer already exists`，实测本地构建 + 推送仅需 **~25 秒**，服务器拉取只需几秒。
 - **最小权限与健康检查**：以 `USER node`（UID `1000`）运行，`/app` 保持只读、仅 `/data` 可写，内置 `HEALTHCHECK` 与 `PUBLIC_SITE_URL` / `PUBLIC_SITE_NAME` / `PUBLIC_GA4_ID` / `PUBLIC_UMAMI_ID` 全部构建参数。
 
 在线 Docker 支持三种构建方式：
 - **模式 A（服务器直建）**：服务器有 Git 且内存 ≥ 2 GB，直接 `docker compose up -d --build`。
-- **模式 B（本机 `buildx` 推仓，服务器拉取）**：在 Mac ARM / 本机执行 `docker buildx build --platform linux/amd64 --push` 推送至腾讯云 TCR 个人版 / 阿里云 ACR / GHCR，利用分层缓存实现日常 **1–3 MB 增量推送**。
-- **模式 C（GitHub Actions 自动构建推仓，最推荐 Mac 开发机）**：在原生 `ubuntu-latest (x86_64)` Runner 构建并推送至**腾讯云容器镜像服务 TCR 个人版**（免费，国内服务器满速拉取；海外服务器也可改用 GHCR），避开 Mac 本地跨架构仿真构建，本地上传流量为 **0**。
+- **模式 B（本机 `buildx --load` + `docker push` 推腾讯云 TCR，国内服务器最推荐）**：在 Mac ARM 本机通过国内宽带直推腾讯云 TCR 个人版（`ccr.ccs.tencentyun.com`），彻底避开跨洋限流，日常增量仅 **~1 MB**，腾讯云服务器同厂满速拉取。
+- **模式 C（GitHub Actions 云端构建推仓，仅推荐海外服务器配 GHCR）**：在原生 `ubuntu-latest (x86_64)` Runner 自动构建推仓，本地上传流量为 **0**（**国内腾讯云 TCR 个人版因跨洋限流不适用，详见下方踩坑说明**）。
 
-#### ① 构建
+#### ① 构建与推送
 
 **模式 A：在 Ubuntu 服务器直接构建**
 
@@ -499,115 +500,66 @@ chmod 600 deploy/.env
 docker compose --env-file deploy/.env -f deploy/compose.yaml build
 ```
 
-**模式 B：在 Mac ARM 本机跨架构构建 `linux/amd64` 镜像并增量推送到仓库**
+**模式 B（国内服务器最推荐）：在 Mac ARM 本机跨架构构建并增量推送至腾讯云 TCR 个人版**
+
+1. **首次开通腾讯云 TCR 个人版（免费，只需操作一次）**：
+   - 登录 [腾讯云容器镜像服务控制台](https://console.cloud.tencent.com/tcr)（**不要点「新建企业版实例」付费购买页**，购买页中个人版呈灰色仅作对比）。
+   - 在控制台左侧菜单进入 **「个人版」**（或将实例列表顶部地域切至 **「广州」**，TCR 个人版仅部署在广州地域，但全国任意地域服务器均可高速拉取）。
+   - 在 **访问凭证** 中设置固定访问密码，记住**用户名**（通常为数字主账号 ID，如 `1000xxxxxxxx`）与密码。
+   - 创建**命名空间**（如 `indiegeeker`）与私有镜像仓库 `portfolio-site`。
+
+2. **Mac 本机登录仓库（只需执行一次，凭证会持久保存）**：
 
 ```bash
-# 登录镜像仓库（以腾讯云 TCR 个人版为例；阿里云 ACR / GHCR 同理）
 docker login ccr.ccs.tencentyun.com -u <你的TCR用户名>
+```
 
-# 显式指定 --platform linux/amd64 并打版本 tag 推送
-# 首次推送约 200 MB；后续仅修改业务代码时，Docker 自动复用依赖层，实际仅增量推送约 1–3 MB
+3. **Mac 本机构建 `linux/amd64` 镜像并推送**（推荐 `--load` + 标准 `docker push`，可实时查看每层上传速度并避免 BuildKit 直推腾讯云 TCR 假死）：
+
+```bash
+# 在项目根目录执行（修改 PUBLIC_SITE_URL、命名空间为你的实际值）
+# 首次推送约 141 MB（国内宽带几十秒）；后续改代码依赖层全部命中缓存，仅增量推送 ~1 MB（全程约 25 秒）
 VERSION=$(date +%Y%m%d-%H%M)
+REPO="ccr.ccs.tencentyun.com/indiegeeker/portfolio-site"
+
 docker buildx build \
   --platform linux/amd64 \
   --provenance=false \
   --sbom=false \
-  --build-arg PUBLIC_SITE_URL="https://example.com" \
-  --build-arg PUBLIC_SITE_NAME="独立极客" \
+  --build-arg PUBLIC_SITE_URL="https://indiegeeker.com" \
+  --build-arg PUBLIC_SITE_NAME="indiegeeker" \
   --build-arg PUBLIC_GA4_ID="" \
   --build-arg PUBLIC_UMAMI_ID="" \
   -f deploy/Dockerfile \
-  -t "ccr.ccs.tencentyun.com/<你的命名空间>/portfolio-site:${VERSION}" \
-  -t "ccr.ccs.tencentyun.com/<你的命名空间>/portfolio-site:latest" \
-  --push .
+  -t "${REPO}:${VERSION}" \
+  -t "${REPO}:latest" \
+  --load . \
+&& docker push "${REPO}:${VERSION}" \
+&& docker push "${REPO}:latest"
 ```
 
-**模式 C（推荐）：GitHub Actions 云端原生构建 `linux/amd64` 并推送至腾讯云 TCR 个人版**
+**模式 C（仅推荐海外服务器 + GHCR）：GitHub Actions 云端原生构建**
 
-> 中国大陆服务器直连 `ghcr.io` 拉取镜像层通常极慢或超时；使用**腾讯云容器镜像服务 TCR 个人版（免费）**，由 GitHub Actions 云端原生构建并推至 `ccr.ccs.tencentyun.com`，国内服务器拉取可达满速（海外服务器亦可将仓库改为 `ghcr.io`）。
+> [!WARNING]
+> **实测避坑：为什么中国大陆服务器不推荐 GitHub Actions 直推腾讯云 TCR 个人版？**
+> 1. **跨洋严重限流（核心瓶颈）**：GitHub Actions 默认运行在美国机房，实测推送至腾讯云广州 TCR 个人版（`ccr.ccs.tencentyun.com`）网络带宽仅约 **2 KB/s**；即使已将 `node_modules` 压缩层从 89 MB 瘦身至 27 MB，仍会卡在 `Waiting` 直至超时。
+> 2. **BuildKit 直推假死与 OCI 兼容问题**：`docker/build-push-action` 默认 `push: true`（`docker-container` 驱动）在跨洋高并发推送时易发生半开连接假死（卡 50 分钟无进度无报错），且默认 `provenance: true` 与腾讯云 TCR 个人版不兼容。
+> 3. **国内服务器拉 GHCR 卡 `0/11`**：若改推 `ghcr.io`，国内服务器拉取镜像层时会重定向到海外对象存储，同样容易卡死在 `0/11`。
+>
+> **正确解决方式**：
+> - **中国大陆服务器**（如腾讯云国内机）：直接使用上方 **模式 B（Mac 本机国内宽带 `--load` + `docker push` 直推腾讯云 TCR）**，实测日常改代码构建+推送仅需 ~25 秒（增量上传 ~1 MB），服务器拉取秒级完成。
+> - **海外服务器**（实测 `curl -I --max-time 5 https://ghcr.io/v2/` 可秒通返回 `401`）：将 [.github/workflows/docker-publish.yml](../.github/workflows/docker-publish.yml) 中的仓库地址改为 `ghcr.io/${{ github.repository }}` 并使用 `secrets.GITHUB_TOKEN` 登录即可满速自动构建。
+> - 仓库内的 [.github/workflows/docker-publish.yml](../.github/workflows/docker-publish.yml) 已设为仅 `workflow_dispatch` 手动触发（并保留了 `timeout-minutes: 15`、`provenance: false`、`sbom: false` 与 `load: true` + `docker push` 防假死写法），避免每次 `git push` 误触发跨洋超时。
 
-1. **在腾讯云控制台开通 TCR 个人版**：
-   - 搜索 **容器镜像服务** → 进入 **个人版** → 在 **访问凭证** 设置固定访问密码（记住用户名与密码）。
-   - 创建**命名空间**（如 `indiegeeker`）与私有镜像仓库 `portfolio-site`。
+如需使用模式 C（例如切换至 GHCR 或其他海外高速仓库），先在 GitHub 仓库 `Settings` → `Secrets and variables` → `Actions` 配置：
+- **`Variables`（Repository variables）**——注意 Name 填变量名、Value 只填值（**不要写成 `PUBLIC_SITE_URL=https://...`**），且不要误填到 `Secrets`：
+  - `PUBLIC_SITE_URL`（**必填**）：正式访问源地址，如 `https://indiegeeker.com`（末尾不带 `/`）
+  - `TCR_NAMESPACE`（如推 TCR 时必填）：命名空间名，如 `indiegeeker`
+  - `PUBLIC_SITE_NAME` / `PUBLIC_GA4_ID` / `PUBLIC_UMAMI_ID`（可选）
+- **`Secrets`（Repository secrets）**（如推私有仓库）：
+  - `TCR_USERNAME` / `TCR_PASSWORD`
 
-2. **在 GitHub 仓库配置 Variables 与 Secrets**（路径：`Settings` → `Secrets and variables` → `Actions`）：
-   - **`Variables`（Repository variables）**——注意 Name 填变量名，Value 只填值、不要带 `变量名=`：
-     - `PUBLIC_SITE_URL`（**必填**）：正式访问源地址，如 `https://indiegeeker.com`（末尾不带 `/`）
-     - `TCR_NAMESPACE`（**必填**）：腾讯云 TCR 命名空间名，如 `indiegeeker`
-     - `PUBLIC_SITE_NAME`（可选）：默认 `indiegeeker`
-     - `PUBLIC_GA4_ID` / `PUBLIC_UMAMI_ID`（可选）
-   - **`Secrets`（Repository secrets）**：
-     - `TCR_USERNAME`（**必填**）：腾讯云 TCR 登录用户名（通常为数字主账号 ID）
-     - `TCR_PASSWORD`（**必填**）：腾讯云 TCR 固定访问密码
-
-3. **仓库已内置工作流 [.github/workflows/docker-publish.yml](../.github/workflows/docker-publish.yml)**（push 到 `main` 或在 Actions 页面点 `Run workflow` 触发）：
-
-```yaml
-name: Build & Push Docker Image to Tencent TCR (linux/amd64)
-
-on:
-  push:
-    branches: ["main"]
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-jobs:
-  docker:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check required Variables and Secrets
-        env:
-          PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL }}
-          TCR_NAMESPACE: ${{ vars.TCR_NAMESPACE }}
-          TCR_USERNAME: ${{ secrets.TCR_USERNAME }}
-          TCR_PASSWORD: ${{ secrets.TCR_PASSWORD }}
-        run: |
-          missing=0
-          for k in PUBLIC_SITE_URL TCR_NAMESPACE TCR_USERNAME TCR_PASSWORD; do
-            if [ -z "${!k}" ]; then
-              echo "::error::Missing required GitHub Actions Variable/Secret: $k"
-              missing=1
-            fi
-          done
-          exit $missing
-
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        with:
-          registry: ccr.ccs.tencentyun.com
-          username: ${{ secrets.TCR_USERNAME }}
-          password: ${{ secrets.TCR_PASSWORD }}
-
-      - name: Generate image tag
-        id: tag
-        run: echo "ver=$(date +%Y%m%d-%H%M)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: deploy/Dockerfile
-          platforms: linux/amd64
-          push: true
-          # 腾讯云 TCR 个人版对 OCI attestation 兼容不佳，关闭 provenance/sbom 以推送标准单架构镜像
-          provenance: false
-          sbom: false
-          tags: |
-            ccr.ccs.tencentyun.com/${{ vars.TCR_NAMESPACE }}/portfolio-site:${{ steps.tag.outputs.ver }}
-            ccr.ccs.tencentyun.com/${{ vars.TCR_NAMESPACE }}/portfolio-site:latest
-          build-args: |
-            PUBLIC_SITE_URL=${{ vars.PUBLIC_SITE_URL }}
-            PUBLIC_SITE_NAME=${{ vars.PUBLIC_SITE_NAME || 'indiegeeker' }}
-            PUBLIC_GA4_ID=${{ vars.PUBLIC_GA4_ID }}
-            PUBLIC_UMAMI_ID=${{ vars.PUBLIC_UMAMI_ID }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-```
-
-> [!NOTE]
-> 模式 C 推送完成后，服务器端的部署、更新与回滚操作与下方 **模式 B** 完全一致（将 `IMAGE_TAG` 设为 `ccr.ccs.tencentyun.com/<你的命名空间>/portfolio-site:latest` 或指定 `<ver>` 标签）。
+然后打开 GitHub 仓库 **Actions** 页面手动点 **Run workflow** 触发；推送完成后，服务器端的部署、更新与回滚步骤与 **模式 B** 完全一致。
 
 #### ② 部署与初始化
 
@@ -729,8 +681,36 @@ curl -fsS http://127.0.0.1:4321/health?ready && echo ""
 > [!TIP]
 > 若模式 A 使用 Docker 命名卷 `content`，恢复前可先 `docker compose ... down`，删除/重建空卷（或先备份卷内文件后清空 `/data`），再通过 `docker compose ... run --rm -v /var/backups/portfolio-site:/backups:ro site pnpm content:restore /backups/<时间>` 恢复并 `up -d`。
 
-#### ④ 更新发版
+#### ④ 更新发版（改完网站后的日常标准流程）
 
+- **模式 B（最常用：Mac 本机构建推送 → 腾讯云服务器一键更新）**：
+  1. **Mac 本机**（先可选跑 `pnpm test:content`，再构建并增量推送，约 25 秒、仅传 ~1 MB）：
+     ```bash
+     VERSION=$(date +%Y%m%d-%H%M)
+     REPO="ccr.ccs.tencentyun.com/indiegeeker/portfolio-site"
+
+     docker buildx build \
+       --platform linux/amd64 \
+       --provenance=false --sbom=false \
+       --build-arg PUBLIC_SITE_URL="https://indiegeeker.com" \
+       --build-arg PUBLIC_SITE_NAME="indiegeeker" \
+       -f deploy/Dockerfile \
+       -t "${REPO}:${VERSION}" \
+       -t "${REPO}:latest" \
+       --load . \
+     && docker push "${REPO}:${VERSION}" \
+     && docker push "${REPO}:latest"
+     ```
+  2. **生产服务器**（`.env` 中 `IMAGE_TAG` 已固定指向 `:latest` 时，一行完成热备份 → 增量拉取 → 无损重建 → 迁移 → 验收）：
+     ```bash
+     cd /opt/portfolio-site \
+       && docker compose exec site pnpm content:backup "/backups/pre-update-$(date +%Y%m%d-%H%M%S)" \
+       && docker compose pull \
+       && docker compose up -d \
+       && docker compose exec site pnpm db:migrate \
+       && curl -fsS http://127.0.0.1:4321/health?ready && echo ""
+     ```
+     > 若 `.env` 锁定了具体版本号，在 `docker compose pull` 前先执行 `sed -i "s|^IMAGE_TAG=.*|IMAGE_TAG=${REPO}:<新版本号>|" .env`。
 - **模式 A（服务器源码直建）**：
   ```bash
   cd /opt/portfolio-site
@@ -739,19 +719,6 @@ curl -fsS http://127.0.0.1:4321/health?ready && echo ""
   git pull --ff-only
   docker compose --env-file deploy/.env -f deploy/compose.yaml up -d --build
   docker compose --env-file deploy/.env -f deploy/compose.yaml exec site pnpm db:migrate
-  curl -fsS http://127.0.0.1:4321/health?ready && echo ""
-  ```
-- **模式 B / 模式 C（镜像仓库拉取）**：
-  ```bash
-  cd /opt/portfolio-site
-  # 1. 先热备份
-  docker compose exec site pnpm content:backup "/backups/pre-update-$(date +%Y%m%d-%H%M%S)"
-  # 2. 若固定使用 latest 标签可跳过此步；若锁定版本号，修改 .env 中的 IMAGE_TAG 为新标签
-  # sed -i 's|^IMAGE_TAG=.*|IMAGE_TAG=ccr.ccs.tencentyun.com/<你的命名空间>/portfolio-site:<新版本号>|' .env
-  # 3. 增量拉取新镜像（通常仅 1–3 MB）、无损重建容器、执行迁移并验收
-  docker compose pull
-  docker compose up -d
-  docker compose exec site pnpm db:migrate
   curl -fsS http://127.0.0.1:4321/health?ready && echo ""
   ```
 
@@ -1179,13 +1146,13 @@ echo "本次构建版本号: $VERSION"
   docker save "portfolio-site:${VERSION}" | gzip > "release/${FILE}"
   (cd release && shasum -a 256 "${FILE}" > "${FILE}.sha256")
 
-  # 5. 检查文件大小（优化后完整镜像压缩包约为 180MB–210MB；若只有 20B 说明构建/导出失败）
+  # 5. 检查文件大小（瘦身后完整镜像压缩包约为 135MB–155MB；若只有 20B 说明构建/导出失败）
   ls -lh "release/${FILE}" "release/${FILE}.sha256"
 )
 ```
 
 > [!TIP]
-> **减少日常上传体积**：`docker save | gzip` 离线导出无法利用镜像层增量缓存，每次更新都会上传完整的 ~190 MB。如果你的 Ubuntu 服务器可以访问镜像仓库（如 GHCR 或阿里云个人版 ACR），建议改用 **[3.3 模式 B 或模式 C](#33-在线-docker-构建部署服务器构建--镜像仓库拉取)**，日常更新只需增量推送/拉取约 **1–3 MB** 的 `dist/` 层。
+> **减少日常上传体积**：`docker save | gzip` 离线导出无法利用镜像层增量缓存，每次更新都会上传完整的 ~140 MB。如果你的服务器可以访问腾讯云 TCR 个人版，强烈建议改用 **[3.3 模式 B（本机增量直推 TCR）](#33-在线-docker-构建部署服务器构建--镜像仓库拉取)**，日常更新只需增量推送/拉取约 **~1 MB** 的 `dist/` 层。
 
 > [!TIP]
 > 若使用自定义 `docker-container` builder 不想经过 `--load`，也可直接一步导出 tar 再压缩：
@@ -1745,3 +1712,15 @@ docker compose exec -it site pnpm admin:reset-password
 #### 10. 源码部署执行 `pnpm db:migrate` / `pnpm content:backup` 报 `tsx: not found`
 - 原因：`source .env` 后环境变量中存在 `NODE_ENV=production`，直接执行 `pnpm install --frozen-lockfile` 会跳过 `devDependencies`（`tsx` 位于 `devDependencies`）。
 - 解决：在源码部署环境下安装依赖时显式加上 `--prod=false`，即 `pnpm install --frozen-lockfile --prod=false`（Docker 镜像已在运行阶段全局预装 `tsx`，不受此影响）。
+
+#### 11. 服务器 `docker compose pull` 报 `401 Unauthorized`（`failed to fetch anonymous token`）
+- 原因：服务器当前用户（如 `root`）尚未登录私有镜像仓库，Docker 尝试匿名拉取被拒绝；或 `.env` 中的 `IMAGE_TAG` 命名空间/仓库名与 TCR 控制台不一致。
+- 解决：在服务器当前执行 `docker compose` 的同一用户下登录并确认输出 `Login Succeeded`，再重新拉取：
+  ```bash
+  docker login ccr.ccs.tencentyun.com -u <你的TCR用户名>
+  cd /opt/portfolio-site && docker compose pull && docker compose up -d
+  ```
+
+#### 12. 腾讯云 TCR 个人版入口灰掉 / GitHub Actions 推送 TCR 卡死（约 2 KB/s）
+- **个人版灰掉**：点进了“新建企业版实例”付费下单页或选了非「广州」地域。关闭购买页，回到 [TCR 控制台](https://console.cloud.tencent.com/tcr) 左侧菜单进入 **个人版**（或切换顶部地域为 **广州**）即可免费初始化密码使用。
+- **GitHub Actions 推 TCR 卡死 / 极慢**：美国 GitHub Actions 机房直连腾讯云广州 TCR 个人版存在严重跨洋限流（实测约 2 KB/s），且 BuildKit 默认并发直推容易无报错假死。**不要使用 GitHub Actions 推国内腾讯云 TCR 个人版**，直接改用 [3.3 模式 B（Mac 本机 `--load` + `docker push` 直推 TCR）](#33-在线-docker-构建部署服务器构建--镜像仓库拉取)，日常仅增量推送 ~1 MB、全程约 25 秒。
