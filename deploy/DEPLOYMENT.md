@@ -469,8 +469,8 @@ sudo -u www bash -lc '
 
 在线 Docker 支持三种构建方式：
 - **模式 A（服务器直建）**：服务器有 Git 且内存 ≥ 2 GB，直接 `docker compose up -d --build`。
-- **模式 B（本机 `buildx` 推仓，服务器拉取）**：在 Mac ARM / 本机执行 `docker buildx build --platform linux/amd64 --push` 推送至 Docker Hub / GHCR / 阿里云 ACR，利用分层缓存实现日常 **1–3 MB 增量推送**。
-- **模式 C（GitHub Actions 自动构建推仓，最推荐 Mac 开发机）**：在原生 `ubuntu-latest (x86_64)` Runner 构建并推送至 GHCR，避开 Mac 本地跨架构仿真构建，本地上传流量为 **0**。
+- **模式 B（本机 `buildx` 推仓，服务器拉取）**：在 Mac ARM / 本机执行 `docker buildx build --platform linux/amd64 --push` 推送至腾讯云 TCR 个人版 / 阿里云 ACR / GHCR，利用分层缓存实现日常 **1–3 MB 增量推送**。
+- **模式 C（GitHub Actions 自动构建推仓，最推荐 Mac 开发机）**：在原生 `ubuntu-latest (x86_64)` Runner 构建并推送至**腾讯云容器镜像服务 TCR 个人版**（免费，国内服务器满速拉取；海外服务器也可改用 GHCR），避开 Mac 本地跨架构仿真构建，本地上传流量为 **0**。
 
 #### ① 构建
 
@@ -502,30 +502,48 @@ docker compose --env-file deploy/.env -f deploy/compose.yaml build
 **模式 B：在 Mac ARM 本机跨架构构建 `linux/amd64` 镜像并增量推送到仓库**
 
 ```bash
-# 登录镜像仓库（以 GHCR 为例，Docker Hub 或阿里云个人版 ACR 同理）
-docker login ghcr.io
+# 登录镜像仓库（以腾讯云 TCR 个人版为例；阿里云 ACR / GHCR 同理）
+docker login ccr.ccs.tencentyun.com -u <你的TCR用户名>
 
 # 显式指定 --platform linux/amd64 并打版本 tag 推送
 # 首次推送约 200 MB；后续仅修改业务代码时，Docker 自动复用依赖层，实际仅增量推送约 1–3 MB
 VERSION=$(date +%Y%m%d-%H%M)
 docker buildx build \
   --platform linux/amd64 \
+  --provenance=false \
+  --sbom=false \
   --build-arg PUBLIC_SITE_URL="https://example.com" \
   --build-arg PUBLIC_SITE_NAME="独立极客" \
   --build-arg PUBLIC_GA4_ID="" \
   --build-arg PUBLIC_UMAMI_ID="" \
   -f deploy/Dockerfile \
-  -t "ghcr.io/your-user/portfolio-site:${VERSION}" \
-  -t ghcr.io/your-user/portfolio-site:latest \
+  -t "ccr.ccs.tencentyun.com/<你的命名空间>/portfolio-site:${VERSION}" \
+  -t "ccr.ccs.tencentyun.com/<你的命名空间>/portfolio-site:latest" \
   --push .
 ```
 
-**模式 C（推荐）：GitHub Actions 云端原生构建 `linux/amd64` 并推送至 GHCR**
+**模式 C（推荐）：GitHub Actions 云端原生构建 `linux/amd64` 并推送至腾讯云 TCR 个人版**
 
-创建 `.github/workflows/docker-publish.yml`（仓库 Settings → Actions → Variables 中配置 `PUBLIC_SITE_URL`，可选 `PUBLIC_SITE_NAME`、`PUBLIC_GA4_ID`、`PUBLIC_UMAMI_ID`）：
+> 中国大陆服务器直连 `ghcr.io` 拉取镜像层通常极慢或超时；使用**腾讯云容器镜像服务 TCR 个人版（免费）**，由 GitHub Actions 云端原生构建并推至 `ccr.ccs.tencentyun.com`，国内服务器拉取可达满速（海外服务器亦可将仓库改为 `ghcr.io`）。
+
+1. **在腾讯云控制台开通 TCR 个人版**：
+   - 搜索 **容器镜像服务** → 进入 **个人版** → 在 **访问凭证** 设置固定访问密码（记住用户名与密码）。
+   - 创建**命名空间**（如 `indiegeeker`）与私有镜像仓库 `portfolio-site`。
+
+2. **在 GitHub 仓库配置 Variables 与 Secrets**（路径：`Settings` → `Secrets and variables` → `Actions`）：
+   - **`Variables`（Repository variables）**——注意 Name 填变量名，Value 只填值、不要带 `变量名=`：
+     - `PUBLIC_SITE_URL`（**必填**）：正式访问源地址，如 `https://indiegeeker.com`（末尾不带 `/`）
+     - `TCR_NAMESPACE`（**必填**）：腾讯云 TCR 命名空间名，如 `indiegeeker`
+     - `PUBLIC_SITE_NAME`（可选）：默认 `indiegeeker`
+     - `PUBLIC_GA4_ID` / `PUBLIC_UMAMI_ID`（可选）
+   - **`Secrets`（Repository secrets）**：
+     - `TCR_USERNAME`（**必填**）：腾讯云 TCR 登录用户名（通常为数字主账号 ID）
+     - `TCR_PASSWORD`（**必填**）：腾讯云 TCR 固定访问密码
+
+3. **仓库已内置工作流 [.github/workflows/docker-publish.yml](../.github/workflows/docker-publish.yml)**（push 到 `main` 或在 Actions 页面点 `Run workflow` 触发）：
 
 ```yaml
-name: Build & Push Docker Image (linux/amd64)
+name: Build & Push Docker Image to Tencent TCR (linux/amd64)
 
 on:
   push:
@@ -534,34 +552,54 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   docker:
     runs-on: ubuntu-latest
     steps:
+      - name: Check required Variables and Secrets
+        env:
+          PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL }}
+          TCR_NAMESPACE: ${{ vars.TCR_NAMESPACE }}
+          TCR_USERNAME: ${{ secrets.TCR_USERNAME }}
+          TCR_PASSWORD: ${{ secrets.TCR_PASSWORD }}
+        run: |
+          missing=0
+          for k in PUBLIC_SITE_URL TCR_NAMESPACE TCR_USERNAME TCR_PASSWORD; do
+            if [ -z "${!k}" ]; then
+              echo "::error::Missing required GitHub Actions Variable/Secret: $k"
+              missing=1
+            fi
+          done
+          exit $missing
+
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          registry: ccr.ccs.tencentyun.com
+          username: ${{ secrets.TCR_USERNAME }}
+          password: ${{ secrets.TCR_PASSWORD }}
+
       - name: Generate image tag
         id: tag
         run: echo "ver=$(date +%Y%m%d-%H%M)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
       - uses: docker/build-push-action@v6
         with:
           context: .
           file: deploy/Dockerfile
           platforms: linux/amd64
           push: true
+          # 腾讯云 TCR 个人版对 OCI attestation 兼容不佳，关闭 provenance/sbom 以推送标准单架构镜像
+          provenance: false
+          sbom: false
           tags: |
-            ghcr.io/${{ github.repository }}:${{ steps.tag.outputs.ver }}
-            ghcr.io/${{ github.repository }}:latest
+            ccr.ccs.tencentyun.com/${{ vars.TCR_NAMESPACE }}/portfolio-site:${{ steps.tag.outputs.ver }}
+            ccr.ccs.tencentyun.com/${{ vars.TCR_NAMESPACE }}/portfolio-site:latest
           build-args: |
             PUBLIC_SITE_URL=${{ vars.PUBLIC_SITE_URL }}
-            PUBLIC_SITE_NAME=${{ vars.PUBLIC_SITE_NAME || '独立极客' }}
+            PUBLIC_SITE_NAME=${{ vars.PUBLIC_SITE_NAME || 'indiegeeker' }}
             PUBLIC_GA4_ID=${{ vars.PUBLIC_GA4_ID }}
             PUBLIC_UMAMI_ID=${{ vars.PUBLIC_UMAMI_ID }}
           cache-from: type=gha
@@ -569,7 +607,7 @@ jobs:
 ```
 
 > [!NOTE]
-> 模式 C 推送完成后，服务器端的部署、更新与回滚操作与下方 **模式 B** 完全一致（只需将 `IMAGE_TAG` 设为对应的 `ghcr.io/<owner>/<repo>:<ver>` 或 `latest`）。
+> 模式 C 推送完成后，服务器端的部署、更新与回滚操作与下方 **模式 B** 完全一致（将 `IMAGE_TAG` 设为 `ccr.ccs.tencentyun.com/<你的命名空间>/portfolio-site:latest` 或指定 `<ver>` 标签）。
 
 #### ② 部署与初始化
 
@@ -597,7 +635,7 @@ sudo chmod 700 /var/lib/portfolio-site /var/backups/portfolio-site
 cd /opt/portfolio-site
 
 cat > .env <<'EOF'
-IMAGE_TAG=ghcr.io/your-user/portfolio-site:20261214
+IMAGE_TAG=ccr.ccs.tencentyun.com/<你的命名空间>/portfolio-site:latest
 APP_ORIGIN=https://example.com
 HOST_PORT=4321
 NOTIFY_WEBHOOK_URL=
@@ -643,7 +681,8 @@ services:
       start_period: 30s
 EOF
 
-docker login ghcr.io
+# 首次登录一次腾讯云 TCR（后续凭证持久保存在 ~/.docker/config.json）
+docker login ccr.ccs.tencentyun.com -u <你的TCR用户名>
 docker compose pull
 docker compose up -d
 docker compose exec site pnpm db:migrate
@@ -702,14 +741,14 @@ curl -fsS http://127.0.0.1:4321/health?ready && echo ""
   docker compose --env-file deploy/.env -f deploy/compose.yaml exec site pnpm db:migrate
   curl -fsS http://127.0.0.1:4321/health?ready && echo ""
   ```
-- **模式 B（镜像仓库拉取）**：
+- **模式 B / 模式 C（镜像仓库拉取）**：
   ```bash
   cd /opt/portfolio-site
   # 1. 先热备份
   docker compose exec site pnpm content:backup "/backups/pre-update-$(date +%Y%m%d-%H%M%S)"
-  # 2. 修改 .env 中的 IMAGE_TAG 为新版本（如 ghcr.io/your-user/portfolio-site:20261215）
-  sed -i 's|^IMAGE_TAG=.*|IMAGE_TAG=ghcr.io/your-user/portfolio-site:20261215|' .env
-  # 3. 拉取新镜像、重建容器、执行迁移并验收
+  # 2. 若固定使用 latest 标签可跳过此步；若锁定版本号，修改 .env 中的 IMAGE_TAG 为新标签
+  # sed -i 's|^IMAGE_TAG=.*|IMAGE_TAG=ccr.ccs.tencentyun.com/<你的命名空间>/portfolio-site:<新版本号>|' .env
+  # 3. 增量拉取新镜像（通常仅 1–3 MB）、无损重建容器、执行迁移并验收
   docker compose pull
   docker compose up -d
   docker compose exec site pnpm db:migrate
@@ -719,10 +758,11 @@ curl -fsS http://127.0.0.1:4321/health?ready && echo ""
 #### ⑤ 回滚
 
 - **模式 A**：`git checkout <PREV_COMMIT>` → `docker compose --env-file deploy/.env -f deploy/compose.yaml up -d --build`（如涉及不可逆数据库变更，按步骤 ③ 恢复备份）。
-- **模式 B**（秒级回滚）：
+- **模式 B / 模式 C**（秒级回滚）：
   ```bash
   cd /opt/portfolio-site
-  sed -i 's|^IMAGE_TAG=.*|IMAGE_TAG=ghcr.io/your-user/portfolio-site:20261214|' .env
+  sed -i 's|^IMAGE_TAG=.*|IMAGE_TAG=ccr.ccs.tencentyun.com/<你的命名空间>/portfolio-site:<旧版本号>|' .env
+  docker compose pull
   docker compose up -d
   curl -fsS http://127.0.0.1:4321/health?ready && echo ""
   ```
