@@ -11,6 +11,7 @@ permissions:
 jobs:
   docker:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check required Variables and Secrets
         env:
@@ -45,8 +46,8 @@ jobs:
           context: .
           file: deploy/Dockerfile
           platforms: linux/amd64
-          push: true
-          # 腾讯云 TCR 个人版对 OCI attestation 兼容不佳，关闭 provenance/sbom 以推送标准单架构镜像
+          # 先加载到 Runner 本地 Docker 再用标准 docker push 推送，避免 BuildKit 直推腾讯云 TCR 个人版假死
+          load: true
           provenance: false
           sbom: false
           tags: |
@@ -58,4 +59,12 @@ jobs:
             PUBLIC_GA4_ID=${{ vars.PUBLIC_GA4_ID }}
             PUBLIC_UMAMI_ID=${{ vars.PUBLIC_UMAMI_ID }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-to: type=gha,mode=min
+
+      - name: Push images to Tencent TCR
+        env:
+          TCR_NAMESPACE: ${{ vars.TCR_NAMESPACE }}
+          VER: ${{ steps.tag.outputs.ver }}
+        run: |
+          docker push "ccr.ccs.tencentyun.com/${TCR_NAMESPACE}/portfolio-site:${VER}"
+          docker push "ccr.ccs.tencentyun.com/${TCR_NAMESPACE}/portfolio-site:latest"
