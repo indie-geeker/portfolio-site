@@ -5,7 +5,7 @@ import { render } from "astro:content";
 import StudioLayout from "../../../layouts/StudioLayout.astro";
 import NewsletterBox from "../../../components/interactive/NewsletterBox";
 import { fromUrlLocale, localePath, pickText } from "../../../lib/i18n";
-import { getSiteSettings } from "../../../lib/server/settings";
+import { getPublicSiteSettings } from "../../../lib/server/settings";
 import { legacyPosts } from "../../../lib/server/legacy-blog";
 import { publishedBySlug } from "../../../lib/server/articles";
 import { renderMarkdown } from "../../../lib/server/markdown";
@@ -21,7 +21,20 @@ if (!locale) {
 }
 
 const isZh = locale === "zh-CN";
-const settings = Astro.locals.siteSettings ?? getSiteSettings();
+const settings = Astro.locals.siteSettings ?? getPublicSiteSettings();
+if (!settings.modules.blog) {
+  return new Response("Not Found", {
+    status: 404,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Robots-Tag": "noindex, nofollow",
+      "X-Astro-Reroute": "no",
+    },
+  });
+}
+const compliance = settings.profile.personalComplianceMode;
+const showCommercialAuthorCta =
+  !compliance && (settings.modules.services || settings.modules.contact);
 const slug = Astro.params.slug || "";
 
 const stored = publishedBySlug(slug);
@@ -210,7 +223,7 @@ const brandName = isZh ? settings.profile.brandZh : settings.profile.brandEn;
                 )}
               </div>
 
-              <!-- End-of-article conversion card (turn organic SEO readers into client inquiries) -->
+              <!-- End-of-article author card (non-commercial in personal compliance mode) -->
               <div class="article-cta-band mt-16 pt-10 border-t border-[var(--line)] space-y-6">
                 <div class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
                   <div class="flex items-start gap-4">
@@ -223,19 +236,29 @@ const brandName = isZh ? settings.profile.brandZh : settings.profile.brandEn;
                     />
                     <div class="space-y-1">
                       <p class="font-mono-label text-[10.5px] text-[var(--band-accent)]">
-                        / {isZh ? "作者 · 开放合作" : "WRITTEN BY"}
+                        / {showCommercialAuthorCta
+                          ? isZh
+                            ? "作者 · 开放合作"
+                            : "WRITTEN BY"
+                          : isZh
+                            ? "作者笔记"
+                            : "WRITTEN BY"}
                       </p>
                       <strong class="block font-display text-lg text-[var(--ink)]">
                         {brandName}
                       </strong>
                       <p class="text-sm text-[var(--muted)] leading-relaxed max-w-md">
-                        {isZh
-                          ? "觉得这篇文章有帮助？我承接全栈开发、软件定制与技术顾问合作，也欢迎远程岗位交流。"
-                          : "Found this useful? I’m available for full-stack builds, custom software, advisory, and select remote roles."}
+                        {showCommercialAuthorCta
+                          ? isZh
+                            ? "觉得这篇文章有帮助？我承接全栈开发、软件定制与技术顾问合作，也欢迎远程岗位交流。"
+                            : "Found this useful? I’m available for full-stack builds, custom software, advisory, and select remote roles."
+                          : isZh
+                            ? "个人技术学习与工程实践记录，仅作个人经验总结与知识归档。"
+                            : "Personal software engineering notes and technical learning archive."}
                       </p>
                     </div>
                   </div>
-                  {settings.modules.contact && (
+                  {showCommercialAuthorCta && settings.modules.contact && (
                     <a
                       href={localePath(locale, "/contact")}
                       class="studio-btn studio-btn--solid studio-btn--sm shrink-0"

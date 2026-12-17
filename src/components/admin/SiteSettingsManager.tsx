@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  COMPLIANCE_HIDDEN_MODULES,
   DEFAULT_SITE_SETTINGS,
   HEX_COLOR_RE,
   MODULE_META,
@@ -7,6 +8,7 @@ import {
   SCROLL_FEEL_PRESETS,
   SOCIAL_PLATFORM_KEYS,
   THEME_PRESETS,
+  applyPersonalCompliance,
   isPublishedSocialLink,
   resolveThemeTokens,
   type ModuleVisibility,
@@ -28,6 +30,8 @@ interface Props {
   initialVersion: string;
   /** Stored fields that failed validation and were shown with their defaults. */
   repairs?: string[];
+  /** True when PERSONAL_BEIAN_MODE=true is set in server environment. */
+  complianceForcedByEnv?: boolean;
 }
 
 type TabKey = "theme" | "hero" | "about" | "modules" | "socials" | "profile" | "voices";
@@ -61,7 +65,12 @@ function makeId(prefix: string) {
   return `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export default function SiteSettingsManager({ initialSettings, initialVersion, repairs = [] }: Props) {
+export default function SiteSettingsManager({
+  initialSettings,
+  initialVersion,
+  repairs = [],
+  complianceForcedByEnv = false,
+}: Props) {
   const [version, setVersion] = useState(initialVersion);
   const [conflict, setConflict] = useState(false);
   const [showRepairs, setShowRepairs] = useState(repairs.length > 0);
@@ -94,6 +103,20 @@ export default function SiteSettingsManager({ initialSettings, initialVersion, r
   const tokens = useMemo(
     () => resolveThemeTokens(settings.theme),
     [settings.theme],
+  );
+
+  const effectiveCompliance =
+    complianceForcedByEnv || settings.profile.personalComplianceMode;
+  const complianceHiddenSet = useMemo(
+    () => new Set<keyof ModuleVisibility>(COMPLIANCE_HIDDEN_MODULES),
+    [],
+  );
+  const previewSettings = useMemo(
+    () =>
+      effectiveCompliance
+        ? applyPersonalCompliance(settings, complianceForcedByEnv)
+        : settings,
+    [settings, effectiveCompliance, complianceForcedByEnv],
   );
 
   const updateTheme = (patch: Partial<SiteSettings["theme"]>) => {
@@ -639,6 +662,43 @@ export default function SiteSettingsManager({ initialSettings, initialVersion, r
 
       {tab === "modules" && (
         <div className="sm-stack">
+          <section className="panel">
+            <h2>个人备案合规模式（ICP）</h2>
+            <div className="sm-module-grid">
+              <label
+                className={`sm-module-card ${effectiveCompliance ? "is-on" : "is-off"}`}
+              >
+                <div className="sm-module-text">
+                  <strong>
+                    开启个人备案合规模式
+                    {complianceForcedByEnv && (
+                      <span className="badge badge--warn" style={{ marginLeft: 8 }}>
+                        环境变量已强制开启
+                      </span>
+                    )}
+                  </strong>
+                  <small>
+                    仅对外展示「首页 + 博客 + 纯展示作品」，自动隐藏服务、合作流程、FAQ、客户评价、实验室、关于页、合作咨询与邮件订阅；被隐藏页面直接返回 404，自动去除硬编码接单与“工作室”文案，根路径默认进中文页且中英文均显示备案号。关闭后无损恢复原有配置。
+                  </small>
+                </div>
+                <input
+                  type="checkbox"
+                  className="sm-switch"
+                  checked={effectiveCompliance}
+                  disabled={complianceForcedByEnv}
+                  onChange={(e) =>
+                    updateProfile({ personalComplianceMode: e.target.checked })
+                  }
+                />
+              </label>
+            </div>
+            {effectiveCompliance && (
+              <p className="muted" style={{ marginTop: 10, marginBottom: 0, fontSize: 12.5 }}>
+                提示：建议同时配合 <code>deploy/nginx-beian-compliance.example.conf</code> 在 Nginx 层对公网屏蔽 <code>/admin</code>、<code>/contact</code>、<code>/about</code>、<code>/lab</code> 与咨询/订阅接口，并在下方填写备案号开启显示。
+              </p>
+            )}
+          </section>
+
           {(
             [
               ["content", "核心内容与栏目入口"],
@@ -650,20 +710,30 @@ export default function SiteSettingsManager({ initialSettings, initialVersion, r
               <h2>{title}</h2>
               <div className="sm-module-grid">
                 {MODULE_META.filter((m) => m.group === group).map((mod) => {
-                  const enabled = settings.modules[mod.key];
+                  const lockedOff =
+                    effectiveCompliance && complianceHiddenSet.has(mod.key);
+                  const enabled = lockedOff ? false : settings.modules[mod.key];
                   return (
                     <label
                       key={mod.key}
                       className={`sm-module-card ${enabled ? "is-on" : "is-off"}`}
                     >
                       <div className="sm-module-text">
-                        <strong>{mod.labelZh}</strong>
+                        <strong>
+                          {mod.labelZh}
+                          {lockedOff && (
+                            <span className="badge" style={{ marginLeft: 8 }}>
+                              合规模式已隐藏
+                            </span>
+                          )}
+                        </strong>
                         <small>{mod.descZh}</small>
                       </div>
                       <input
                         type="checkbox"
                         className="sm-switch"
                         checked={enabled}
+                        disabled={lockedOff}
                         onChange={(e) => updateModule(mod.key, e.target.checked)}
                       />
                     </label>
@@ -693,18 +763,26 @@ export default function SiteSettingsManager({ initialSettings, initialVersion, r
                 />
               </label>
               <label
-                className={`sm-module-card ${settings.profile.icpZhOnly ? "is-on" : "is-off"}`}
+                className={`sm-module-card ${!effectiveCompliance && settings.profile.icpZhOnly ? "is-on" : "is-off"}`}
               >
                 <div className="sm-module-text">
-                  <strong>仅在中文页面显示</strong>
+                  <strong>
+                    仅在中文页面显示
+                    {effectiveCompliance && (
+                      <span className="badge" style={{ marginLeft: 8 }}>
+                        合规模式已全语言展示
+                      </span>
+                    )}
+                  </strong>
                   <small>
-                    开启后仅中文版（/zh/）显示备案号，英文版（/en/）自动隐藏。
+                    开启后仅中文版（/zh/）显示备案号，英文版（/en/）自动隐藏；个人合规模式下强制双语均显示。
                   </small>
                 </div>
                 <input
                   type="checkbox"
                   className="sm-switch"
-                  checked={settings.profile.icpZhOnly}
+                  checked={effectiveCompliance ? false : settings.profile.icpZhOnly}
+                  disabled={effectiveCompliance}
                   onChange={(e) => updateProfile({ icpZhOnly: e.target.checked })}
                 />
               </label>
@@ -1297,10 +1375,10 @@ export default function SiteSettingsManager({ initialSettings, initialVersion, r
               </a>
             </div>
             <SitePreview
-              settings={settings}
+              settings={previewSettings}
               tokens={tokens}
               dirty={isDirty}
-              page={previewPage}
+              page={effectiveCompliance ? "home" : previewPage}
               onPageChange={setPreviewPage}
             />
           </div>

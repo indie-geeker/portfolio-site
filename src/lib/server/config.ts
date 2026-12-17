@@ -1,4 +1,9 @@
 import { resolve } from "node:path";
+export function isPersonalComplianceEnv(): boolean {
+  const raw = (process.env.PERSONAL_BEIAN_MODE || "").trim().toLowerCase();
+  return raw === "1" || raw === "true" || raw === "yes" || raw === "on";
+}
+
 export function config() {
   const origin =
     process.env.APP_ORIGIN ||

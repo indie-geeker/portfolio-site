@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import sharp from "sharp";
-import { getSiteSettings } from "../../lib/server/settings";
+import { getPublicSiteSettings } from "../../lib/server/settings";
 import { resolveThemeTokens } from "../../lib/content/settings";
 
 export const prerender = false;
@@ -54,7 +54,7 @@ function wrapText(text: string, maxUnits: number, maxLines: number): string[] {
 }
 
 export const GET: APIRoute = async ({ url }) => {
-  const settings = getSiteSettings();
+  const settings = getPublicSiteSettings();
   const tokens = resolveThemeTokens(settings.theme);
   const lang = url.searchParams.get("lang") === "zh" ? "zh" : "en";
   const rawTitle = (

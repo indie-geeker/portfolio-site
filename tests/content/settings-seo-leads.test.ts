@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { randomUUID } from "node:crypto";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { startSite } from "../helpers/production";
@@ -532,4 +533,167 @@ test("public inquiry & newsletter APIs persist to SQLite and expose admin CRUD +
   const csvRes = await adminApi("/subscribers/export");
   assert.equal(csvRes.response.status, 200);
   assert.match(String(csvRes.data), /reader@example\.com/);
+});
+
+test("personal ICP compliance mode exposes only home + blog + pure-showcase work and returns 404 for disabled routes", async () => {
+  await adminApi("/session");
+  await adminApi("/login", "POST", { username: "owner", password: site.password });
+
+  // Publish one article and one product so we can verify detail pages stay clean and accessible
+  const createdPost = await adminApi("/articles", "POST", {});
+  assert.equal(createdPost.response.status, 201);
+  const savedPost = await adminApi(`/articles/${createdPost.data.id}`, "PUT", {
+    slug: "compliance-note-check",
+    expectedVersion: createdPost.data.lock_version,
+    data: {
+      title: "个人笔记合规测试",
+      description: "纯技术笔记测试摘要",
+      publishDate: "2026-12-16",
+      body: "这是一篇用于验证个人合规模式的测试笔记。",
+      language: "zh-CN",
+    },
+  });
+  assert.equal(savedPost.response.status, 200);
+  assert.equal(
+    (
+      await adminApi(`/articles/${createdPost.data.id}/publish`, "POST", {
+        revisionId: savedPost.data.latest_revision_id,
+        expectedVersion: savedPost.data.lock_version,
+        requestId: randomUUID(),
+      })
+    ).response.status,
+    200,
+  );
+
+  const createdProduct = await adminApi("/products", "POST", {});
+  assert.equal(createdProduct.response.status, 201);
+  const savedProduct = await adminApi(`/products/${createdProduct.data.id}`, "PUT", {
+    slug: "compliance-cli-demo",
+    expectedVersion: createdProduct.data.lock_version,
+    data: {
+      title: "开源命令行工具",
+      description: "纯展示开源工具项目",
+      publishDate: "2026-12-16",
+      client: "某商业客户名",
+      body: "个人业余开发的命令行小工具。",
+    },
+  });
+  assert.equal(savedProduct.response.status, 200);
+  assert.equal(
+    (
+      await adminApi(`/products/${createdProduct.data.id}/publish`, "POST", {
+        revisionId: savedProduct.data.latest_revision_id,
+        expectedVersion: savedProduct.data.lock_version,
+        requestId: randomUUID(),
+      })
+    ).response.status,
+    200,
+  );
+
+  // Enable personal compliance mode with ICP (even if icpZhOnly is still true in DB)
+  const compliance = structuredClone(DEFAULT_SITE_SETTINGS);
+  compliance.profile.personalComplianceMode = true;
+  compliance.profile.icpEnabled = true;
+  compliance.profile.icpZhOnly = true;
+  compliance.profile.icpSubjectNumber = "京ICP备2026000001号";
+  compliance.profile.icpServiceNumber = "京ICP备2026000001号-1";
+  assert.equal((await adminApi("/settings", "PUT", compliance)).response.status, 200);
+
+  // 1. Root `/` without headers (or even US geo header without cookie) defaults to /zh/
+  const rootNoHdr = await fetch(`${site.origin}/`, { redirect: "manual" });
+  assert.equal(rootNoHdr.status, 302);
+  assert.equal(rootNoHdr.headers.get("location"), "/zh/");
+
+  const rootUs = await fetch(`${site.origin}/`, {
+    redirect: "manual",
+    headers: { "cf-ipcountry": "US" },
+  });
+  assert.equal(rootUs.status, 302);
+  assert.equal(rootUs.headers.get("location"), "/zh/");
+
+  // 2. Homepage (zh & en) shows blog + work + ICP, and omits commercial/studio copy
+  const zhHome = await (await fetch(`${site.origin}/zh/`)).text();
+  assert.match(zhHome, /id="home-work-heading"/);
+  assert.match(zhHome, /id="home-blog-heading"/);
+  assert.match(zhHome, /京ICP备2026000001号/);
+  assert.match(zhHome, /京ICP备2026000001号-1/);
+  assert.doesNotMatch(zhHome, /id="home-services-heading"|id="process"|id="faq"|id="voices"/);
+  assert.doesNotMatch(zhHome, /软件定制|定制软件|技术顾问|远程岗位|工作室体验|开放合作|联系合作|Custom Software|Technical Advisory/);
+
+  const enHome = await (await fetch(`${site.origin}/en/`)).text();
+  assert.match(enHome, /京ICP备2026000001号/, "ICP stays visible on /en/ in compliance mode");
+  assert.doesNotMatch(enHome, /Custom Software|Technical Advisory|your studio experience/);
+
+  // 3. Pure-showcase work & blog pages stay 200 without commercial CTAs or client label
+  const workIndexRes = await fetch(`${site.origin}/zh/work`);
+  assert.equal(workIndexRes.status, 200);
+  const workIndexHtml = await workIndexRes.text();
+  assert.doesNotMatch(workIndexHtml, /定制软件|联系沟通/);
+
+  const workDetailRes = await fetch(`${site.origin}/zh/work/compliance-cli-demo`);
+  assert.equal(workDetailRes.status, 200);
+  const workDetailHtml = await workDetailRes.text();
+  assert.match(workDetailHtml, /开源命令行工具/);
+  assert.doesNotMatch(workDetailHtml, /某商业客户名|咨询同类合作|咨询同类项目/);
+
+  const blogDetailRes = await fetch(`${site.origin}/zh/blog/compliance-note-check`);
+  assert.equal(blogDetailRes.status, 200);
+  const blogDetailHtml = await blogDetailRes.text();
+  assert.match(blogDetailHtml, /个人笔记合规测试/);
+  assert.doesNotMatch(blogDetailHtml, /开放合作|承接全栈开发|软件定制|技术顾问/);
+
+  // 4. Hidden pages & legacy redirects & interactive APIs all return 404
+  for (const blocked of [
+    "/contact",
+    "/zh/contact",
+    "/en/contact",
+    "/about",
+    "/zh/about",
+    "/en/about",
+    "/lab",
+    "/zh/lab",
+    "/en/lab",
+  ]) {
+    const res = await fetch(`${site.origin}${blocked}`, { redirect: "manual" });
+    assert.equal(res.status, 404, `expected 404 for ${blocked}`);
+  }
+
+  const inqRes = await fetch(`${site.origin}/api/inquiries`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: site.origin },
+    body: JSON.stringify({
+      scopes: ["fullstack"],
+      message: "Should be blocked",
+      name: "Test",
+      email: "test@example.com",
+    }),
+  });
+  assert.equal(inqRes.status, 404);
+
+  const subRes = await fetch(`${site.origin}/api/subscribe`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: site.origin },
+    body: JSON.stringify({ email: "blocked@example.com", locale: "zh-CN" }),
+  });
+  assert.equal(subRes.status, 404);
+
+  // 5. 404 page never leaks default commercial navbar/footer links
+  const notFoundRes = await fetch(`${site.origin}/definitely-missing-compliance-check`);
+  assert.equal(notFoundRes.status, 404);
+  const notFoundHtml = await notFoundRes.text();
+  assert.doesNotMatch(notFoundHtml, /联系合作|软件定制|技术顾问|远程岗位|Full-Stack Dev|Custom Software|工作室体验/);
+
+  // 6. robots.txt omits /admin and sitemap only contains /, /work, /blog
+  const robots = await (await fetch(`${site.origin}/robots.txt`)).text();
+  assert.doesNotMatch(robots, /\/admin/);
+
+  const sitemap = await (await fetch(`${site.origin}/sitemap-0.xml`)).text();
+  assert.match(sitemap, /\/zh\/work/);
+  assert.match(sitemap, /\/zh\/blog/);
+  assert.doesNotMatch(sitemap, /\/contact|\/about|\/lab/);
+
+  // Clean up fixtures and restore defaults
+  await adminApi(`/articles/${createdPost.data.id}`, "DELETE");
+  await adminApi(`/products/${createdProduct.data.id}`, "DELETE");
+  assert.equal((await adminApi("/settings", "PUT", DEFAULT_SITE_SETTINGS)).response.status, 200);
 });

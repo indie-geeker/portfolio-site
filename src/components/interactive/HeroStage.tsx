@@ -130,11 +130,11 @@ export default function HeroStage({ locale, slides, projectCount, postCount, wor
     },
     {
       id: "craft-custom",
-      title: isZh ? "软件定制与 AI 工作流" : "Custom Software & AI",
+      title: isZh ? "开源工具与自动化" : "Open-Source & Automation",
       subtitle: isZh
-        ? "私有化后台 · 业务自动化 · 完整源码交付"
-        : "Self-hosted CMS · Workflow automation · Clean IP handover",
-      tag: "03 / SHIP",
+        ? "个人效率工具 · 工作流实践 · 架构笔记"
+        : "CLI utilities · Workflow automation · Personal builds",
+      tag: "03 / BUILD",
       year: "2026",
       href: workHref,
     },

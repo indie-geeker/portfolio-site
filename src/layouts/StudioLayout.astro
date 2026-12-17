@@ -49,6 +49,7 @@ const tokens = resolveThemeTokens(settings.theme);
 // importing the settings module (and zod) into the browser bundle.
 const scrollFeelId = settings.theme.scrollFeel || "balanced";
 const isZh = locale === "zh-CN";
+const compliance = settings.profile.personalComplianceMode;
 const brand = isZh ? settings.profile.brandZh : settings.profile.brandEn;
 const icpEntries = getVisibleIcpEntries(settings.profile, locale);
 const showStandaloneIcp = !settings.modules.footer && showIcp && icpEntries.length > 0;
@@ -123,7 +124,15 @@ const rootVars = [
               {DIGITS.map((d) => <span>{d}</span>)}
             </span></span>)
           </span>
-          <span data-intro-text>{isZh ? "工作室体验" : "your studio experience"}</span>
+          <span data-intro-text>
+            {isZh
+              ? compliance
+                ? "页面内容"
+                : "工作室体验"
+              : compliance
+                ? "archive"
+                : "your studio experience"}
+          </span>
         </p>
         <p class="intro-loader__brand"><span data-intro-text>{brand}</span><span class="intro-loader__dot">.</span></p>
       </div>

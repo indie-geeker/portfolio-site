@@ -3,7 +3,7 @@ export const prerender = false;
 
 import StudioLayout from "../../layouts/StudioLayout.astro";
 import { fromUrlLocale, localePath } from "../../lib/i18n";
-import { getSiteSettings } from "../../lib/server/settings";
+import { getPublicSiteSettings } from "../../lib/server/settings";
 import { aboutPhotoId, renderRichText, withBrand } from "../../lib/content/settings";
 import { getVisibleBlogPosts, getVisibleProjects } from "../../data/content-queries";
 
@@ -16,8 +16,18 @@ if (!locale) {
 }
 
 const isZh = locale === "zh-CN";
-const settings = Astro.locals.siteSettings ?? getSiteSettings();
+const settings = Astro.locals.siteSettings ?? getPublicSiteSettings();
 const { profile, modules } = settings;
+if (!modules.about) {
+  return new Response("Not Found", {
+    status: 404,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Robots-Tag": "noindex, nofollow",
+      "X-Astro-Reroute": "no",
+    },
+  });
+}
 const brandName = isZh ? profile.brandZh : profile.brandEn;
 const projectCount = (await getVisibleProjects()).length;
 const postCount = (await getVisibleBlogPosts()).length;

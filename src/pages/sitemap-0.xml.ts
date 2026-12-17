@@ -3,7 +3,7 @@ import {
   getVisibleBlogPosts,
   getVisibleProjects,
 } from "../data/content-queries";
-import { getSiteSettings } from "../lib/server/settings";
+import { getPublicSiteSettings } from "../lib/server/settings";
 import { localePath } from "../lib/i18n";
 
 export const prerender = false;
@@ -18,7 +18,7 @@ const esc = (s: string) =>
 
 export const GET: APIRoute = async ({ site, url }) => {
   const origin = site ?? new URL(url.origin);
-  const { modules } = getSiteSettings();
+  const { modules } = getPublicSiteSettings();
 
   const entries: Array<{ subPath: string; lastmod?: string }> = [
     { subPath: "/" },

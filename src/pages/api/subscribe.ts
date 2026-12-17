@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { AppError, failure, json, readJson } from "../../lib/server/http";
 import { clientIpFromRequest, subscribeEmail } from "../../lib/server/leads";
 import { config } from "../../lib/server/config";
-import { getSiteSettings } from "../../lib/server/settings";
+import { getPublicSiteSettings } from "../../lib/server/settings";
 
 export const prerender = false;
 
@@ -23,7 +23,10 @@ function assertSameOrigin(request: Request, url: URL) {
 export const POST: APIRoute = async ({ request, url }) => {
   try {
     assertSameOrigin(request, url);
-    const settings = getSiteSettings();
+    const settings = getPublicSiteSettings();
+    if (settings.profile.personalComplianceMode) {
+      throw new AppError(404, "NOT_FOUND", "Not Found");
+    }
     if (!settings.modules.newsletter) {
       throw new AppError(403, "DISABLED", "邮件订阅当前未开放");
     }

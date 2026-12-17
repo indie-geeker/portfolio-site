@@ -5,6 +5,7 @@ import { pruneSiteAssets, siteAssetExists } from "./site-assets";
 import {
   DEFAULT_SITE_SETTINGS,
   DEFAULT_SOCIALS,
+  applyPersonalCompliance,
   modulesSchema,
   siteAboutSchema,
   siteHeroSchema,
@@ -15,6 +16,7 @@ import {
   voiceItemSchema,
   type SiteSettings,
 } from "../content/settings";
+import { isPersonalComplianceEnv } from "./config";
 
 const SETTINGS_KEY = "site_config_v1";
 
@@ -157,6 +159,14 @@ export function readSiteSettings(): StoredSettings {
 
 export function getSiteSettings(): SiteSettings {
   return readSiteSettings().settings;
+}
+
+/**
+ * Effective settings for public visitors, sitemap, RSS, and public APIs.
+ * Applies personal ICP compliance mode when enabled in settings or via PERSONAL_BEIAN_MODE=true.
+ */
+export function getPublicSiteSettings(): SiteSettings {
+  return applyPersonalCompliance(readSiteSettings().settings, isPersonalComplianceEnv());
 }
 
 export interface SaveOptions {

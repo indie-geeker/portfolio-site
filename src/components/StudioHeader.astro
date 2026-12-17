@@ -10,6 +10,7 @@ interface Props {
 
 const { locale, settings } = Astro.props;
 const { modules, profile, theme } = settings;
+const compliance = profile.personalComplianceMode;
 const isZh = locale === "zh-CN";
 const subPath = stripLocalePrefix(Astro.url.pathname);
 const cleanSub = subPath.length > 1 ? subPath.replace(/\/+$/, "") : "/";
@@ -256,18 +257,20 @@ const enabledSocials = settings.socials.filter(isPublishedSocialLink);
           </div>
         )}
 
-        <div class="menu-meta-block">
-          <p class="font-mono-label text-[var(--dark-muted)] mb-2">(DIRECT)</p>
-          <a
-            href={`mailto:${profile.email}`}
-            class="link-line text-lg font-medium text-white"
-          >
-            {profile.email}
-          </a>
-          <p class="text-xs text-[var(--dark-muted)] mt-1.5">
-            {isZh ? profile.responseSlaZh : profile.responseSlaEn}
-          </p>
-        </div>
+        {!compliance && (
+          <div class="menu-meta-block">
+            <p class="font-mono-label text-[var(--dark-muted)] mb-2">(DIRECT)</p>
+            <a
+              href={`mailto:${profile.email}`}
+              class="link-line text-lg font-medium text-white"
+            >
+              {profile.email}
+            </a>
+            <p class="text-xs text-[var(--dark-muted)] mt-1.5">
+              {isZh ? profile.responseSlaZh : profile.responseSlaEn}
+            </p>
+          </div>
+        )}
 
         <div class="menu-meta-block">
           <p class="font-mono-label text-[var(--dark-muted)] mb-2">(LOCATION)</p>
@@ -299,7 +302,7 @@ const enabledSocials = settings.socials.filter(isPublishedSocialLink);
           <p class="font-mono-label text-[var(--dark-muted)] mb-2">(MORE)</p>
           <div class="flex flex-wrap gap-4 text-sm text-white/75">
             <a href="/rss.xml" class="link-line hover:text-white">RSS</a>
-            {profile.resumeUrl && (
+            {!compliance && profile.resumeUrl && (
               <a
                 href={profile.resumeUrl}
                 target="_blank"

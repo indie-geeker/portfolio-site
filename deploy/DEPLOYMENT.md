@@ -20,6 +20,7 @@
    - [5.2 宝塔面板站点配置（绑定域名、申请 SSL 与 Nginx 反代）](#52-宝塔面板站点配置绑定域名申请-ssl-与-nginx-反代)
    - [5.3 关键 Nginx 参数说明](#53-关键-nginx-参数说明)
    - [5.4 使用非标准 HTTPS 端口访问（例如 `:6000`）](#54-使用非标准-https-端口访问例如-6000)
+   - [5.5 个人备案合规模式与 Nginx 屏蔽配置](#55-个人备案合规模式与-nginx-屏蔽配置)
 6. [管理员维护与常见问题排查](#6-管理员维护与常见问题排查)
 
 ---
@@ -77,6 +78,7 @@
 | `PUBLIC_SITE_URL` | **构建期 + 运行期** | **是** | `https://example.com` | 写入 `astro.config.mjs` 的 `site`、`security.allowedDomains`、Sitemap、RSS，**必须与 `APP_ORIGIN` 同源** |
 | `APP_ORIGIN` | 运行期 | **是** | `https://example.com` | 服务端 Origin / CSRF 校验与 Secure Cookie 使用。**禁止末尾斜杠 `/`**，生产必须 `https://` |
 | `CONTENT_DATA_DIR` | 运行期 | **是** | `/var/lib/portfolio-site` | SQLite 与上传资源持久化目录，**必须置于代码目录之外** |
+| `PERSONAL_BEIAN_MODE` | 运行期 | 否 | `true` | 强制开启个人备案合规模式（仅展示首页 + 博客 + 纯展示作品，屏蔽商业/交互页面与文案；也可在 `/admin/settings` 动态开关） |
 | `PUBLIC_SITE_NAME` | **构建期** | 否 | `独立极客` | 可选预留参数（Dockerfile 自带默认值，实际站点名称在 `/admin` 后台动态修改，可不填） |
 | `PUBLIC_GA4_ID` | **构建期** | 否 | `G-XXXXXXXXXX` | Google Analytics 4 ID（修改后需重新构建） |
 | `PUBLIC_UMAMI_ID` | **构建期** | 否 | `xxxxxxxx-xxxx-...` | Umami Website ID（修改后需重新构建） |
@@ -1649,6 +1651,42 @@ sudo certbot --nginx -d example.com
 4. **防火墙 / 云安全组放行与 SSL 证书续签**
    - 在云厂商控制台安全组及服务器防火墙（`ufw` / `firewalld` / 宝塔“安全”页）**放行 TCP `6000`**；`4321` 仅本机监听，**不需要**对外放行。
    - 若服务器未开放 `80` 端口，Let's Encrypt 的 HTTP-01 验证无法通过，申请和续签证书请改用 **DNS 验证（DNS-01）**（宝塔 SSL 面板直接支持选择 DNS 验证）。
+
+### 5.5 个人备案合规模式与 Nginx 屏蔽配置
+
+若站点部署在**中国大陆个人 ICP 备案域名**上，强烈建议同时开启**应用层个人合规模式**与 **Nginx 路径屏蔽**：
+
+1. **开启应用层个人备案合规模式**（二选一，或同时开启）：
+   - **后台动态开关**：登录 `/admin/settings` → **模块开关** → 开启 **个人备案合规模式**，并在下方 **域名备案显示（ICP）** 中填好备案号并开启显示。
+   - **环境变量强制开启**（防误操作）：在 `.env` / `compose.yaml` 中设置 `PERSONAL_BEIAN_MODE=true` 后重启服务。
+   - 开启后的效果（不会覆盖/破坏数据库里原有配置，关闭后可无损恢复）：
+     - 仅对外展示 **首页 + 博客 + 纯展示作品**；
+     - 自动强制隐藏服务、合作流程、FAQ、客户评价、实验室、关于页、合作咨询与邮件订阅；
+     - 直接访问 `/contact`、`/about`、`/lab`（含 `/zh/`、`/en/` 前缀）以及 `/api/inquiries`、`/api/subscribe` 全部返回 `404`；
+     - 自动清除文章底部的合作接单卡片、首页 JSON-LD 商业词、404 页默认商业导航与开屏“工作室体验”字样，并自动替换未改写的默认接单文案；
+     - 根路径 `/` 默认 302 跳转至 `/zh/`（不因爬虫缺少 `Accept-Language` 或海外 IP 跳英文页），且中英文页脚均显示备案号；`/robots.txt` 不再暴露 `/admin`。
+
+2. **配置 Nginx 双重屏蔽（公网隐藏 `/admin` 与敏感路由）**：
+   直接参考仓库内完整的 [deploy/nginx-beian-compliance.example.conf](./nginx-beian-compliance.example.conf)，将其中的 `location` 块放到 HTTPS `server` 块中：
+   - 对 `/contact`、`/about`、`/lab` 与 `/api/inquiries`、`/api/subscribe` 直接返回 `404`；
+   - 对 `/admin` 和 `/api/admin/` 使用 IP 白名单 + `error_page 403 =404`：公网爬虫与巡检扫描器访问 `/admin` 时只会得到普通 `404`，完全看不到登录表单与“询盘”等后台文案；
+   - 本人维护后台时，可将自己固定公网 IP 或 Tailscale/WireGuard 内网网段加入 `allow` 列表（或在宝塔/Nginx 中配合独立管理白名单，注意保持浏览器访问 `Origin` 与 `APP_ORIGIN` 一致以通过 CSRF 校验）。
+
+3. **上线前自检命令**：
+   ```bash
+   # 1. 首页无请求头应默认跳中文页，且包含备案号、不含商业接单词
+   curl -I https://example.com/
+   curl -s https://example.com/zh/ | grep -E "ICP备|承接|软件定制|技术顾问|工作室"
+
+   # 2. 敏感页面、表单接口与后台对公网均返回 404
+   for p in /contact /zh/contact /en/contact /zh/about /zh/lab /admin /admin/login /api/inquiries /api/subscribe; do
+     printf "%-20s -> %s\n" "$p" "$(curl -s -o /dev/null -w '%{http_code}' https://example.com$p)"
+   done
+
+   # 3. 404 页面与 robots.txt 不泄露默认商业链接或 /admin
+   curl -s https://example.com/nonexistent-check | grep -E "联系合作|软件定制|技术顾问"
+   curl -s https://example.com/robots.txt
+   ```
 
 ---
 

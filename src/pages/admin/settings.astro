@@ -2,9 +2,11 @@
 import AdminLayout from "../../layouts/AdminLayout.astro";
 import SiteSettingsManager from "../../components/admin/SiteSettingsManager";
 import { readSiteSettings } from "../../lib/server/settings";
+import { isPersonalComplianceEnv } from "../../lib/server/config";
 
 export const prerender = false;
 const { settings, version, repairs } = readSiteSettings();
+const complianceForcedByEnv = isPersonalComplianceEnv();
 ---
 
 <AdminLayout title="站点设置">
@@ -13,6 +15,7 @@ const { settings, version, repairs } = readSiteSettings();
     initialSettings={settings}
     initialVersion={version ?? "none"}
     repairs={repairs.map((r) => r.path)}
+    complianceForcedByEnv={complianceForcedByEnv}
   />
 </AdminLayout>
 

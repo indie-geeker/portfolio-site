@@ -12,6 +12,8 @@ services:
       APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN}
       CONTENT_DATA_DIR: /data
       PUBLIC_SITE_URL: ${APP_ORIGIN}
+      # Optional: force personal ICP compliance mode (true / false)
+      PERSONAL_BEIAN_MODE: ${PERSONAL_BEIAN_MODE:-false}
       # Optional new-inquiry notifications (see .env.example)
       NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}

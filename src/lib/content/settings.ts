@@ -404,6 +404,7 @@ export const siteProfileSchema = z.object({
     .max(500)
     .default("https://beian.miit.gov.cn/")
     .refine(safeOptionalUrl, "备案查询链接格式无效"),
+  personalComplianceMode: z.boolean().default(false),
 });
 
 export type SiteProfileConfig = z.infer<typeof siteProfileSchema>;
@@ -420,11 +421,18 @@ export function getVisibleIcpEntries(
   profile: Pick<
     SiteProfileConfig,
     "icpEnabled" | "icpZhOnly" | "icpSubjectNumber" | "icpServiceNumber"
-  >,
+  > & { personalComplianceMode?: boolean },
   locale: string,
 ): IcpEntry[] {
   if (!profile.icpEnabled) return [];
-  if (profile.icpZhOnly && locale !== "zh-CN" && locale !== "zh") return [];
+  if (
+    !profile.personalComplianceMode &&
+    profile.icpZhOnly &&
+    locale !== "zh-CN" &&
+    locale !== "zh"
+  ) {
+    return [];
+  }
   const entries: IcpEntry[] = [];
   const subject = profile.icpSubjectNumber.trim();
   const service = profile.icpServiceNumber.trim();
@@ -452,7 +460,7 @@ export function shouldShowIcp(
   profile: Pick<
     SiteProfileConfig,
     "icpEnabled" | "icpZhOnly" | "icpSubjectNumber" | "icpServiceNumber"
-  >,
+  > & { personalComplianceMode?: boolean },
   locale: string,
 ): boolean {
   return getVisibleIcpEntries(profile, locale).length > 0;
@@ -818,6 +826,173 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   socials: DEFAULT_SOCIALS,
   voices: [],
 };
+
+/** Modules forcibly disabled when personal ICP compliance mode is active. */
+export const COMPLIANCE_HIDDEN_MODULES: readonly (keyof ModuleVisibility)[] = [
+  "services",
+  "process",
+  "voices",
+  "faq",
+  "contact",
+  "newsletter",
+  "lab",
+  "about",
+] as const;
+
+const COMPLIANCE_SHOWCASE_CARDS: HeroShowcaseCard[] = [
+  {
+    id: "craft-fullstack",
+    titleZh: "全栈工程实践",
+    titleEn: "Full-Stack Engineering",
+    subtitleZh: "TypeScript · Astro / React · Node · SQLite / Postgres",
+    subtitleEn: "TypeScript · Astro / React · Node · SQLite / Postgres",
+    tag: "01 / SYSTEM",
+  },
+  {
+    id: "craft-motion",
+    titleZh: "交互与动效探索",
+    titleEn: "Motion & Interface Craft",
+    subtitleZh: "Lenis 指数阻尼 · GSAP Scrub · WebGL · 60fps 降级",
+    subtitleEn: "Lenis lerp · GSAP Scrub · WebGL · Reduced-motion safe",
+    tag: "02 / MOTION",
+  },
+  {
+    id: "craft-custom",
+    titleZh: "开源工具与效率脚本",
+    titleEn: "Open-Source & Utilities",
+    subtitleZh: "个人效率工具 · 工作流自动化 · 技术实践归档",
+    subtitleEn: "CLI utilities · Workflow automation · Personal builds",
+    tag: "03 / BUILD",
+  },
+  {
+    id: "craft-writing",
+    titleZh: "工程写作与笔记",
+    titleEn: "Engineering Notes",
+    subtitleZh: "架构取舍 · 性能调优 · 学习复盘",
+    subtitleEn: "Architecture trade-offs · Performance · Study notes",
+    tag: "04 / WRITE",
+  },
+];
+
+const COMPLIANCE_MARQUEE: MarqueeToken[] = [
+  { label: "FULL-STACK", accent: false },
+  { label: "TYPESCRIPT", accent: false },
+  { label: "ASTRO · NEXT.JS · REACT", accent: true },
+  { label: "OPEN SOURCE", accent: false },
+  { label: "DESIGN ENGINEERING", accent: false },
+  { label: "GSAP · WEBGL · MOTION", accent: true },
+  { label: "ENGINEERING NOTES", accent: false },
+  { label: "NODE · SQLITE · POSTGRES", accent: false },
+  { label: "PERSONAL ARCHIVE", accent: true },
+  { label: "BUILD IN PUBLIC", accent: false },
+];
+
+const COMMERCIAL_MARQUEE_RE = /CUSTOM SOFTWARE|TECHNICAL ADVISORY|REMOTE READY|CONSULTING|FREELANCE|接单|定制|顾问|外包/i;
+
+/**
+ * Produces a non-commercial public settings view for China personal ICP filing:
+ * keeps Home + Blog + pure-showcase Work, forcibly hides all commercial/interactive
+ * modules, replaces untouched commercial defaults, and ensures ICP displays on all locales.
+ * Stored settings in SQLite remain untouched so disabling compliance restores them cleanly.
+ */
+export function applyPersonalCompliance(
+  input: SiteSettings,
+  forceActive = false,
+): SiteSettings {
+  const active = forceActive || input.profile.personalComplianceMode;
+  if (!active) return input;
+
+  const next = structuredClone(input);
+  const def = DEFAULT_SITE_SETTINGS;
+
+  next.profile.personalComplianceMode = true;
+  next.profile.availabilityEnabled = false;
+  next.profile.icpZhOnly = false;
+  next.profile.bookingUrl = "";
+  next.profile.wechatId = "";
+  next.profile.resumeUrl = "";
+
+  for (const key of COMPLIANCE_HIDDEN_MODULES) {
+    next.modules[key] = false;
+  }
+
+  if (next.profile.heroSummaryZh === def.profile.heroSummaryZh) {
+    next.profile.heroSummaryZh =
+      "记录个人软件工程实践、技术学习笔记与独立作品归档，仅作个人经验总结与静态展示。";
+  }
+  if (next.profile.heroSummaryEn === def.profile.heroSummaryEn) {
+    next.profile.heroSummaryEn =
+      "Personal software engineering notes, technical writing, and independent project showcase for learning and archival.";
+  }
+  if (next.profile.footerHeadlineZh === def.profile.footerHeadlineZh) {
+    next.profile.footerHeadlineZh = "记录思考，\n沉淀作品与笔记。";
+  }
+  if (next.profile.footerHeadlineEn === def.profile.footerHeadlineEn) {
+    next.profile.footerHeadlineEn = "Notes, code,\nand personal builds.";
+  }
+
+  if (next.hero.typewriterPrefixZh === def.hero.typewriterPrefixZh) {
+    next.hero.typewriterPrefixZh = "我记录与打磨";
+  }
+  if (next.hero.typewriterPrefixEn === def.hero.typewriterPrefixEn) {
+    next.hero.typewriterPrefixEn = "I explore & build";
+  }
+  if (
+    JSON.stringify(next.hero.typewriterWordsZh) ===
+    JSON.stringify(def.hero.typewriterWordsZh)
+  ) {
+    next.hero.typewriterWordsZh = [
+      "个人工具",
+      "开源项目",
+      "交互界面",
+      "技术笔记",
+      "工程实践",
+    ];
+  }
+  if (
+    JSON.stringify(next.hero.typewriterWordsEn) ===
+    JSON.stringify(def.hero.typewriterWordsEn)
+  ) {
+    next.hero.typewriterWordsEn = [
+      "personal tools",
+      "open-source apps",
+      "interactive UI",
+      "tech notes",
+      "engineering logs",
+    ];
+  }
+  if (
+    JSON.stringify(next.hero.showcaseCards) ===
+    JSON.stringify(def.hero.showcaseCards)
+  ) {
+    next.hero.showcaseCards = structuredClone(COMPLIANCE_SHOWCASE_CARDS);
+  }
+  if (JSON.stringify(next.hero.marquee) === JSON.stringify(def.hero.marquee)) {
+    next.hero.marquee = structuredClone(COMPLIANCE_MARQUEE);
+  } else {
+    const filtered = next.hero.marquee.filter(
+      (item) => !COMMERCIAL_MARQUEE_RE.test(item.label),
+    );
+    if (filtered.length > 0) next.hero.marquee = filtered;
+  }
+
+  if (next.hero.seoTitleZh === def.hero.seoTitleZh) {
+    next.hero.seoTitleZh = "{brand} — 个人技术博客与作品展示";
+  }
+  if (next.hero.seoTitleEn === def.hero.seoTitleEn) {
+    next.hero.seoTitleEn = "{brand} — Personal Tech Notes & Projects";
+  }
+  if (next.hero.seoKeywordsZh === def.hero.seoKeywordsZh) {
+    next.hero.seoKeywordsZh = "{brand},个人博客,技术笔记,作品展示,编程学习";
+  }
+  if (next.hero.seoKeywordsEn === def.hero.seoKeywordsEn) {
+    next.hero.seoKeywordsEn = "{brand},personal blog,engineering notes,projects,programming";
+  }
+  next.hero.servicesLineZh = "";
+  next.hero.servicesLineEn = "";
+
+  return next;
+}
 
 export function getPreset(id: ThemePresetId): ThemePreset {
   return (

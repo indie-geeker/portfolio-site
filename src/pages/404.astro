@@ -1,14 +1,34 @@
 ---
 import StudioLayout from "../layouts/StudioLayout.astro";
-import { DEFAULT_SITE_SETTINGS } from "../lib/content/settings";
+import {
+  DEFAULT_SITE_SETTINGS,
+  applyPersonalCompliance,
+} from "../lib/content/settings";
 
-const settings = DEFAULT_SITE_SETTINGS;
+// Keep 404 prerendered (avoids Astro 7 SSR reroute issues on POST 404s like /_server-islands)
+// while stripping all commercial/interactive navigation & footer copy so missing routes never
+// leak default freelance/contact links to crawlers.
+const settings = applyPersonalCompliance(
+  {
+    ...structuredClone(DEFAULT_SITE_SETTINGS),
+    theme: {
+      ...DEFAULT_SITE_SETTINGS.theme,
+      enableIntroCurtain: false,
+    },
+    modules: {
+      ...DEFAULT_SITE_SETTINGS.modules,
+      footer: false,
+      socials: false,
+    },
+  },
+  true,
+);
 ---
 
 <StudioLayout
   title="404 · Page Not Found / 页面未找到"
   description="The requested page could not be found. / 你访问的页面不存在或已被移动。"
-  locale="en"
+  locale="zh-CN"
   settings={settings}
   noindex
   showNewsletter={false}

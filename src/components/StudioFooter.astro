@@ -18,6 +18,7 @@ interface Props {
 
 const { locale, settings, showNewsletter = true } = Astro.props;
 const { modules, profile, socials } = settings;
+const compliance = profile.personalComplianceMode;
 const isZh = locale === "zh-CN";
 const year = new Date().getFullYear();
 
@@ -111,39 +112,43 @@ const serviceLinks = [
           ))}
         </h2>
 
-        <div class="flex flex-wrap items-center gap-2.5 pt-1">
-          {modules.contact && (
-            <a
-              href={localePath(locale, "/contact")}
-              class="studio-btn studio-btn--accent"
-            >
-              <span class="text-roll">
-                <span>{isZh ? "发起项目 / 远程沟通 →" : "Start a conversation →"}</span>
-                <span aria-hidden="true">{isZh ? "发起项目 / 远程沟通 →" : "Start a conversation →"}</span>
-              </span>
-            </a>
-          )}
-          <button
-            type="button"
-            class="studio-btn"
-            data-copy-text={profile.email}
-            style="background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.18); color: #fff;"
-          >
-            <span class="copy-default">{profile.email}</span>
-            <span class="copy-done">{isZh ? "已复制邮箱 ✓" : "Email copied ✓"}</span>
-          </button>
-          {profile.wechatId && (
-            <button
-              type="button"
-              class="studio-btn studio-btn--sm"
-              data-copy-text={profile.wechatId}
-              style="background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.16); color: rgba(255,255,255,0.85);"
-            >
-              <span class="copy-default">WeChat: {profile.wechatId}</span>
-              <span class="copy-done">{isZh ? "已复制微信 ✓" : "Copied ✓"}</span>
-            </button>
-          )}
-        </div>
+        {(!compliance || modules.contact) && (
+          <div class="flex flex-wrap items-center gap-2.5 pt-1">
+            {modules.contact && (
+              <a
+                href={localePath(locale, "/contact")}
+                class="studio-btn studio-btn--accent"
+              >
+                <span class="text-roll">
+                  <span>{isZh ? "发起项目 / 远程沟通 →" : "Start a conversation →"}</span>
+                  <span aria-hidden="true">{isZh ? "发起项目 / 远程沟通 →" : "Start a conversation →"}</span>
+                </span>
+              </a>
+            )}
+            {!compliance && (
+              <button
+                type="button"
+                class="studio-btn"
+                data-copy-text={profile.email}
+                style="background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.18); color: #fff;"
+              >
+                <span class="copy-default">{profile.email}</span>
+                <span class="copy-done">{isZh ? "已复制邮箱 ✓" : "Email copied ✓"}</span>
+              </button>
+            )}
+            {!compliance && profile.wechatId && (
+              <button
+                type="button"
+                class="studio-btn studio-btn--sm"
+                data-copy-text={profile.wechatId}
+                style="background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.16); color: rgba(255,255,255,0.85);"
+              >
+                <span class="copy-default">WeChat: {profile.wechatId}</span>
+                <span class="copy-done">{isZh ? "已复制微信 ✓" : "Copied ✓"}</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <!-- Right link columns -->

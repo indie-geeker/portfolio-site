@@ -5,13 +5,26 @@ import {
   detectPreferredLocale,
   mapLegacyPublicPath,
 } from "../../lib/i18n";
+import { getPublicSiteSettings } from "../../lib/server/settings";
 
 export const prerender = false;
 
 export const GET: APIRoute = ({ request, cookies, url }) => {
+  const settings = getPublicSiteSettings();
+  if (!settings.modules.blog) {
+    return new Response("Not Found", {
+      status: 404,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-Robots-Tag": "noindex, nofollow",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
   const { locale } = detectPreferredLocale(
     request,
     cookies.get(LOCALE_COOKIE)?.value,
+    { preferZhDefault: settings.profile.personalComplianceMode },
   );
   const target = mapLegacyPublicPath(url.pathname, locale) || `/${locale === "zh-CN" ? "zh" : "en"}/blog`;
   return new Response(null, {

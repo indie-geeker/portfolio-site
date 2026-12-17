@@ -47,10 +47,17 @@ export function parseLocaleCookie(value: string | undefined): Locale | null {
 export function detectPreferredLocale(
   request: Request,
   cookieValue?: string,
+  options?: { preferZhDefault?: boolean },
 ): { locale: Locale; source: "cookie" | "geo" | "accept-language" | "default"; country?: string } {
   const fromCookie = parseLocaleCookie(cookieValue);
   if (fromCookie) {
     return { locale: fromCookie, source: "cookie" };
+  }
+
+  // In personal ICP compliance mode, default un-cookied root traffic to Chinese so
+  // domestic inspection crawlers (often without geo/Accept-Language headers) land on /zh/.
+  if (options?.preferZhDefault) {
+    return { locale: "zh-CN", source: "default" };
   }
 
   for (const header of GEO_COUNTRY_HEADERS) {
@@ -134,6 +141,25 @@ export function stripLocalePrefix(pathname: string): string {
   if (pathname.startsWith("/zh/")) return pathname.slice(3) || "/";
   if (pathname.startsWith("/en/")) return pathname.slice(3) || "/";
   return pathname || "/";
+}
+
+export function isLocalizedSubPathEnabled(
+  subPath: string,
+  modules: {
+    products: boolean;
+    blog: boolean;
+    lab: boolean;
+    about: boolean;
+    contact: boolean;
+  },
+): boolean {
+  const clean = subPath.length > 1 ? subPath.replace(/\/+$/, "") : subPath;
+  if (clean === "/work" || clean.startsWith("/work/")) return modules.products;
+  if (clean === "/blog" || clean.startsWith("/blog/")) return modules.blog;
+  if (clean === "/lab" || clean.startsWith("/lab/")) return modules.lab;
+  if (clean === "/about" || clean.startsWith("/about/")) return modules.about;
+  if (clean === "/contact" || clean.startsWith("/contact/")) return modules.contact;
+  return true;
 }
 
 export function pickText(locale: Locale, zh: string | undefined, en?: string | undefined): string {

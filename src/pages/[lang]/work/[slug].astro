@@ -4,7 +4,7 @@ export const prerender = false;
 import { getCollection, render } from "astro:content";
 import StudioLayout from "../../../layouts/StudioLayout.astro";
 import { fromUrlLocale, localePath, pickText } from "../../../lib/i18n";
-import { getSiteSettings } from "../../../lib/server/settings";
+import { getPublicSiteSettings } from "../../../lib/server/settings";
 import {
   publishedProductBySlug,
   renderProductMarkdown,
@@ -20,7 +20,18 @@ if (!locale) {
 }
 
 const isZh = locale === "zh-CN";
-const settings = Astro.locals.siteSettings ?? getSiteSettings();
+const settings = Astro.locals.siteSettings ?? getPublicSiteSettings();
+if (!settings.modules.products) {
+  return new Response("Not Found", {
+    status: 404,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Robots-Tag": "noindex, nofollow",
+      "X-Astro-Reroute": "no",
+    },
+  });
+}
+const compliance = settings.profile.personalComplianceMode;
 const slug = Astro.params.slug || "";
 
 const stored = publishedProductBySlug(slug);
@@ -136,7 +147,7 @@ const detailsRows = entry
         label: isZh ? "发布日期" : "Date",
         value: entry.publishDate.toISOString().slice(0, 10),
       },
-      entry.client
+      !compliance && entry.client
         ? { label: isZh ? "客户 / 类型" : "Client / Type", value: entry.client }
         : null,
       entry.role

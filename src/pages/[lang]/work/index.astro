@@ -3,7 +3,7 @@ export const prerender = false;
 
 import StudioLayout from "../../../layouts/StudioLayout.astro";
 import { fromUrlLocale, localePath, pickText } from "../../../lib/i18n";
-import { getSiteSettings } from "../../../lib/server/settings";
+import { getPublicSiteSettings } from "../../../lib/server/settings";
 import { getVisibleProjects } from "../../../data/content-queries";
 
 const locale = fromUrlLocale(Astro.params.lang);
@@ -15,8 +15,19 @@ if (!locale) {
 }
 
 const isZh = locale === "zh-CN";
-const settings = Astro.locals.siteSettings ?? getSiteSettings();
-const projects = settings.modules.products ? await getVisibleProjects() : [];
+const settings = Astro.locals.siteSettings ?? getPublicSiteSettings();
+if (!settings.modules.products) {
+  return new Response("Not Found", {
+    status: 404,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Robots-Tag": "noindex, nofollow",
+      "X-Astro-Reroute": "no",
+    },
+  });
+}
+const compliance = settings.profile.personalComplianceMode;
+const projects = await getVisibleProjects();
 
 const allTags = Array.from(
   new Set(
@@ -35,10 +46,14 @@ const resolveCover = (cover: unknown): string | null => {
   return null;
 };
 
-const title = isZh ? "作品集与产品" : "Selected Work";
-const description = isZh
-  ? "查看我的独立产品、全栈 Web 应用、定制软件与开源作品。"
-  : "Browse selected independent products, full-stack web apps, custom software, and open-source work.";
+const title = isZh ? (compliance ? "个人作品展示" : "作品集与产品") : "Selected Work";
+const description = compliance
+  ? isZh
+    ? "浏览个人软件工程作品、开源项目与独立工具展示归档。"
+    : "Browse personal software projects, open-source tools, and engineering showcases."
+  : isZh
+    ? "查看我的独立产品、全栈 Web 应用、定制软件与开源作品。"
+    : "Browse selected independent products, full-stack web apps, custom software, and open-source work.";
 ---
 
 <StudioLayout
@@ -81,9 +96,13 @@ const description = isZh
               {isZh ? "首批作品案例正在整理发布中。" : "Case studies are currently being published."}
             </h2>
             <p class="text-sm text-[var(--muted)] leading-relaxed">
-              {isZh
-                ? "你可以先前往实验室体验交互 Demo，或通过联系表单告诉我你的项目方向，我会发送相关案例资料。"
-                : "Visit the Lab for live interactive demos, or send a note to request relevant work samples."}
+              {compliance
+                ? isZh
+                  ? "个人作品与开源项目正在陆续整理归档中。"
+                  : "Personal projects and open-source showcases are currently being archived."
+                : isZh
+                  ? "你可以先前往实验室体验交互 Demo，或通过联系表单告诉我你的项目方向，我会发送相关案例资料。"
+                  : "Visit the Lab for live interactive demos, or send a note to request relevant work samples."}
             </p>
           </div>
           <div class="flex flex-wrap gap-2.5">

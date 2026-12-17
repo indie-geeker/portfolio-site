@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { AppError, failure, json, readJson } from "../../lib/server/http";
 import { clientIpFromRequest, createInquiry } from "../../lib/server/leads";
 import { config } from "../../lib/server/config";
-import { getSiteSettings } from "../../lib/server/settings";
+import { getPublicSiteSettings } from "../../lib/server/settings";
 import { notifyNewInquiry } from "../../lib/server/notify";
 
 export const prerender = false;
@@ -24,7 +24,10 @@ function assertSameOrigin(request: Request, url: URL) {
 export const POST: APIRoute = async ({ request, url }) => {
   try {
     assertSameOrigin(request, url);
-    const settings = getSiteSettings();
+    const settings = getPublicSiteSettings();
+    if (settings.profile.personalComplianceMode) {
+      throw new AppError(404, "NOT_FOUND", "Not Found");
+    }
     if (!settings.modules.contact) {
       throw new AppError(403, "DISABLED", "咨询表单当前未开放");
     }

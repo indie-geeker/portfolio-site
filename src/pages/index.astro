@@ -6,10 +6,13 @@ import {
   detectPreferredLocale,
   localePath,
 } from "../lib/i18n";
+import { getPublicSiteSettings } from "../lib/server/settings";
 
+const settings = Astro.locals.siteSettings ?? getPublicSiteSettings();
 const { locale } = detectPreferredLocale(
   Astro.request,
   Astro.cookies.get(LOCALE_COOKIE)?.value,
+  { preferZhDefault: settings.profile.personalComplianceMode },
 );
 const target = `${localePath(locale, "/")}${Astro.url.search}`;
 return new Response(null, {

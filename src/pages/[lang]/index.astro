@@ -8,7 +8,7 @@ import FaqAccordion from "../../components/interactive/FaqAccordion";
 import VoicesSwitcher from "../../components/interactive/VoicesSwitcher";
 import SocialIcon from "../../components/SocialIcon.astro";
 import { fromUrlLocale, localePath, pickText } from "../../lib/i18n";
-import { getSiteSettings } from "../../lib/server/settings";
+import { getPublicSiteSettings } from "../../lib/server/settings";
 import { isPublishedSocialLink, withBrand } from "../../lib/content/settings";
 import {
   getFeaturedBlogPosts,
@@ -28,8 +28,9 @@ if (!locale) {
 }
 
 const isZh = locale === "zh-CN";
-const settings = Astro.locals.siteSettings ?? getSiteSettings();
+const settings = Astro.locals.siteSettings ?? getPublicSiteSettings();
 const { modules, profile, socials, voices, hero } = settings;
+const compliance = profile.personalComplianceMode;
 
 const allProjects = modules.products ? await getVisibleProjects() : [];
 const featuredProjects = modules.products ? await getFeaturedProjects(4) : [];
@@ -91,18 +92,27 @@ const jsonLd: Array<Record<string, unknown>> = [
     name: profile.brandEn,
     alternateName: profile.brandZh,
     url: new URL(localePath(locale, "/"), siteOrigin).href,
-    email: `mailto:${profile.email}`,
+    ...(!compliance ? { email: `mailto:${profile.email}` } : {}),
     ...(heroRole ? { jobTitle: heroRole } : {}),
     ...(photoUrl ? { image: new URL(photoUrl, siteOrigin).href } : {}),
-    knowsAbout: [
-      "Full-Stack Development",
-      "Custom Software",
-      "TypeScript",
-      "React",
-      "Astro",
-      "Node.js",
-      "Technical Advisory",
-    ],
+    knowsAbout: compliance
+      ? [
+          "Software Engineering",
+          "Web Development",
+          "TypeScript",
+          "React",
+          "Astro",
+          "Node.js",
+        ]
+      : [
+          "Full-Stack Development",
+          "Custom Software",
+          "TypeScript",
+          "React",
+          "Astro",
+          "Node.js",
+          "Technical Advisory",
+        ],
     ...(sameAs.length > 0 ? { sameAs } : {}),
   },
   {
@@ -302,7 +312,9 @@ const pageKeywords = withBrand(isZh ? hero.seoKeywordsZh : hero.seoKeywordsEn, b
                   ? localePath(locale, "/work")
                   : modules.blog
                     ? localePath(locale, "/blog")
-                    : localePath(locale, "/about")
+                    : modules.about
+                      ? localePath(locale, "/about")
+                      : localePath(locale, "/")
               }
             />
           </div>
@@ -353,9 +365,13 @@ const pageKeywords = withBrand(isZh ? hero.seoKeywordsZh : hero.seoKeywordsEn, b
               <span class="dot-accent">.</span>
             </h2>
             <p class="text-sm sm:text-base text-[var(--muted)] leading-relaxed text-pretty max-w-3xl">
-              {isZh
-                ? "涵盖独立数字产品、全栈 Web 应用、定制软件与开源工具，附带架构思路与交付细节。"
-                : "Independent products, full-stack web applications, custom software, and open-source tools — built with attention to craft and durability."}
+              {compliance
+                ? isZh
+                  ? "记录个人独立作品、Web 工程实践与开源工具，仅作个人学习与展示归档。"
+                  : "Personal software projects, web engineering builds, and open-source tools archived for showcase."
+                : isZh
+                  ? "涵盖独立数字产品、全栈 Web 应用、定制软件与开源工具，附带架构思路与交付细节。"
+                  : "Independent products, full-stack web applications, custom software, and open-source tools — built with attention to craft and durability."}
             </p>
           </div>
 
@@ -506,9 +522,13 @@ const pageKeywords = withBrand(isZh ? hero.seoKeywordsZh : hero.seoKeywordsEn, b
                 {isZh ? "新一批案例正在撰写与发布中。" : "New case studies are being prepared."}
               </h3>
               <p class="text-sm text-[var(--muted)] leading-relaxed">
-                {isZh
-                  ? "你可以先浏览创意实验室中的实时交互 Demo，或直接联系我索取针对性的过往项目介绍。"
-                  : "Explore interactive prototypes in the Lab, or reach out directly for tailored samples relevant to your project or role."}
+                {compliance
+                  ? isZh
+                    ? "个人作品与开源项目正在陆续整理归档中。"
+                    : "Personal projects and open-source showcases are currently being archived."
+                  : isZh
+                    ? "你可以先浏览创意实验室中的实时交互 Demo，或直接联系我索取针对性的过往项目介绍。"
+                    : "Explore interactive prototypes in the Lab, or reach out directly for tailored samples relevant to your project or role."}
               </p>
             </div>
             <div class="flex flex-wrap gap-2.5">

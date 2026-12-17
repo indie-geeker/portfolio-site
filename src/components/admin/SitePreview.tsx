@@ -129,7 +129,14 @@ export default function SitePreview({ settings, tokens, dirty, page = "home", on
           <button type="button" className="pv-seg__btn" aria-pressed={page === "home"} onClick={() => onPageChange?.("home")}>
             首页
           </button>
-          <button type="button" className="pv-seg__btn" aria-pressed={page === "about"} onClick={() => onPageChange?.("about")}>
+          <button
+            type="button"
+            className="pv-seg__btn"
+            aria-pressed={page === "about"}
+            disabled={!modules.about}
+            title={modules.about ? "预览关于页" : "关于页已在当前配置下隐藏"}
+            onClick={() => onPageChange?.("about")}
+          >
             关于
           </button>
         </div>

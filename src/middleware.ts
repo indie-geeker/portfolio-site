@@ -1,13 +1,15 @@
 import { defineMiddleware } from "astro:middleware";
 import { session, checkWrite } from "./lib/server/auth";
 import { failure, AppError } from "./lib/server/http";
-import { getSiteSettings } from "./lib/server/settings";
+import { getPublicSiteSettings } from "./lib/server/settings";
 import {
   LOCALE_COOKIE,
   LOCALE_VARY_HEADER,
   detectPreferredLocale,
   fromUrlLocale,
+  isLocalizedSubPathEnabled,
   mapLegacyPublicPath,
+  stripLocalePrefix,
 } from "./lib/i18n";
 
 export const onRequest = defineMiddleware(async (context, next) => {
@@ -65,6 +67,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
       }
     }
 
+    const publicSettings = !admin && !adminApi ? getPublicSiteSettings() : undefined;
+    const preferZhDefault = Boolean(publicSettings?.profile.personalComplianceMode);
+
     // Redirect unprefixed & legacy public URLs to canonical SEO locale tree (/zh/... or /en/...)
     if (
       !bypassLocale &&
@@ -74,9 +79,23 @@ export const onRequest = defineMiddleware(async (context, next) => {
       const detected = detectPreferredLocale(
         context.request,
         context.cookies.get(LOCALE_COOKIE)?.value,
+        { preferZhDefault },
       );
       const mapped = mapLegacyPublicPath(rawPath, detected.locale);
       if (mapped) {
+        if (
+          publicSettings &&
+          !isLocalizedSubPathEnabled(stripLocalePrefix(mapped), publicSettings.modules)
+        ) {
+          return new Response("Not Found", {
+            status: 404,
+            headers: {
+              "Content-Type": "text/plain; charset=utf-8",
+              "X-Robots-Tag": "noindex, nofollow",
+              "Cache-Control": "no-store",
+            },
+          });
+        }
         const target = `${mapped}${context.url.search}`;
         return new Response(null, {
           status: 302,
@@ -101,14 +120,15 @@ export const onRequest = defineMiddleware(async (context, next) => {
         });
       }
       context.locals.locale = urlLocale;
-      context.locals.siteSettings = getSiteSettings();
+      context.locals.siteSettings = publicSettings ?? getPublicSiteSettings();
     } else if (!bypassLocale) {
       const detected = detectPreferredLocale(
         context.request,
         context.cookies.get(LOCALE_COOKIE)?.value,
+        { preferZhDefault },
       );
       context.locals.locale = detected.locale;
-      context.locals.siteSettings = getSiteSettings();
+      context.locals.siteSettings = publicSettings ?? getPublicSiteSettings();
     }
 
     const response = await next();
